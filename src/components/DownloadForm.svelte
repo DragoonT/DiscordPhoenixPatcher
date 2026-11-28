@@ -1,12 +1,89 @@
-<script>
-    import { onMount } from "svelte";
+<script lang="ts">
+    import { onDestroy, onMount } from "svelte";
 
-    import { architectures, densities, languages } from "../lib/splits.js";
+    import { defaultPackage, validatePackage } from "../lib/apk/manifest.ts";
+    import { generateKey } from "../lib/apk/sign.ts";
+    import type { BuildMessage, BuildRequest } from "../lib/build.worker.ts";
+    import { architectures, densities, languages } from "../lib/splits.ts";
 
     let architecture = $state("arm64_v8a");
     let density = $state("xxhdpi");
     let language = $state("en");
-    let submitted = $state(false);
+    let packageName = $state(defaultPackage);
+    let status = $state("");
+    let error = $state("");
+    let busy = $state(false);
+    let download = $state<{ url: string; filename: string }>();
+    let worker: Worker | undefined;
+
+    async function localKey(): Promise<JsonWebKey> {
+        return navigator.locks.request("phoenix-signing-key", async () => {
+            const saved = localStorage.getItem("phoenix-signing-key");
+            if (saved) {
+                return JSON.parse(saved);
+            }
+            const key = await generateKey();
+            localStorage.setItem("phoenix-signing-key", JSON.stringify(key));
+            return key;
+        });
+    }
+
+    function finish() {
+        worker?.terminate();
+        worker = undefined;
+        busy = false;
+        status = "";
+    }
+
+    async function submit(event: SubmitEvent) {
+        event.preventDefault();
+        if (busy) {
+            return;
+        }
+        busy = true;
+        error = "";
+        if (download) {
+            URL.revokeObjectURL(download.url);
+            download = undefined;
+        }
+        try {
+            validatePackage(packageName);
+            const key = await localKey();
+            worker = new Worker(new URL("../lib/build.worker.ts", import.meta.url), { type: "module" });
+            worker.onmessage = ({ data }: MessageEvent<BuildMessage>) => {
+                if ("status" in data) {
+                    status = data.status;
+                    return;
+                }
+                if ("error" in data) {
+                    error = data.error;
+                } else {
+                    download = { url: URL.createObjectURL(data.apk), filename: data.filename };
+                    const link = document.createElement("a");
+                    link.href = download.url;
+                    link.download = download.filename;
+                    link.click();
+                }
+                finish();
+            };
+            worker.onerror = event => {
+                error = event.message || "The build worker stopped.";
+                finish();
+            };
+            status = "Downloading APKs…";
+            worker.postMessage({ architecture, density, language, packageName, key } satisfies BuildRequest);
+        } catch (cause) {
+            error = cause instanceof Error ? cause.message : "Could not start the build.";
+            finish();
+        }
+    }
+
+    onDestroy(() => {
+        worker?.terminate();
+        if (download) {
+            URL.revokeObjectURL(download.url);
+        }
+    });
 
     onMount(() => {
         for (const locale of navigator.languages) {
@@ -21,7 +98,7 @@
     });
 </script>
 
-<form action="/api/download" method="get" onsubmit={() => (submitted = true)}>
+<form onsubmit={submit}>
     <label>
         Architecture
         <select name="architecture" bind:value={architecture}>
@@ -46,9 +123,19 @@
             {/each}
         </select>
     </label>
-    <button type="submit">Build and download APK</button>
-    {#if submitted}
-        <small role="status">The download starts when the APK is ready. This can take a few minutes.</small>
+    <label>
+        Package name
+        <input bind:value={packageName} required maxlength="127" spellcheck="false" autocapitalize="none" />
+    </label>
+    <button type="submit" disabled={busy}>Build and download APK</button>
+    {#if status}
+        <small role="status">{status}</small>
+    {/if}
+    {#if error}
+        <small role="alert">{error}</small>
+    {/if}
+    {#if download}
+        <a href={download.url} download={download.filename}>Save {download.filename}</a>
     {/if}
 </form>
 
@@ -67,13 +154,16 @@
         font-weight: 600;
     }
 
+    input,
     select,
     button {
         font: inherit;
         min-height: 3rem;
     }
 
+    input,
     select {
+        box-sizing: border-box;
         width: 100%;
         padding: 0 0.75rem;
         color: inherit;
