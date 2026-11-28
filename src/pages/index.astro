@@ -6,6 +6,7 @@ import DownloadForm from "../components/DownloadForm.svelte";
 <html lang="en">
     <head>
         <meta charset="utf-8" />
+        <meta name="color-scheme" content="light dark" />
         <meta name="viewport" content="width=device-width" />
         <title>Phoenix Android Patcher</title>
     </head>
@@ -19,21 +20,27 @@ import DownloadForm from "../components/DownloadForm.svelte";
 </html>
 
 <style>
+    :global(:root) {
+        color-scheme: light dark;
+        --surface: light-dark(white, #24242d);
+        --accent: light-dark(#494fa5, #b5baff);
+    }
+
     body {
         font-family: Roboto, system-ui, sans-serif;
-        color: #232331;
+        color: light-dark(#232331, #f2f2f6);
         margin: 0;
         padding: clamp(1rem, 8vw, 6rem) 1rem;
-        background: #f4f4f8;
+        background: light-dark(#f4f4f8, #18181e);
     }
 
     main {
         max-width: 26rem;
         margin: auto;
         padding: clamp(1.25rem, 4vw, 2.5rem);
-        border: 1px solid #dddde6;
+        border: 1px solid light-dark(#dddde6, #484853);
         border-radius: 1.25rem;
-        background: white;
+        background: var(--surface);
     }
 
     h1 {
@@ -45,6 +52,6 @@ import DownloadForm from "../components/DownloadForm.svelte";
     p {
         margin: 0.75rem 0 2rem;
         line-height: 1.5;
-        color: #545460;
+        color: light-dark(#545460, #c5c5d0);
     }
 </style>

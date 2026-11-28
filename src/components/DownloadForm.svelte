@@ -3,11 +3,13 @@
 
     import { defaultPackage, validatePackage } from "../lib/apk/manifest.ts";
     import { generateKey } from "../lib/apk/sign.ts";
+    import { detectAndroidArchitecture } from "../lib/architecture.ts";
     import type { BuildMessage, BuildRequest, SplitProgress } from "../lib/build.worker.ts";
     import type { Progress } from "../lib/progress.ts";
     import { architectures, densities, languages } from "../lib/splits.ts";
 
     let architecture = $state("arm64_v8a");
+    let architectureEdited = false;
     let density = $state("xxhdpi");
     let language = $state("en");
     let packageName = $state(defaultPackage);
@@ -104,7 +106,7 @@
         }
     });
 
-    onMount(() => {
+    onMount(async () => {
         for (const locale of navigator.languages) {
             const code = locale.split("-")[0].toLowerCase();
             if (Object.hasOwn(languages, code)) {
@@ -114,13 +116,18 @@
         }
 
         density = window.devicePixelRatio * 160 < 360 ? "hdpi" : "xxhdpi";
+
+        const detected = await detectAndroidArchitecture(navigator);
+        if (detected && !architectureEdited && !busy) {
+            architecture = detected;
+        }
     });
 </script>
 
 <form onsubmit={submit}>
     <label>
         Architecture
-        <select name="architecture" bind:value={architecture}>
+        <select name="architecture" bind:value={architecture} onchange={() => (architectureEdited = true)}>
             {#each Object.entries(architectures) as [value, label]}
                 <option {value}>{label}</option>
             {/each}
@@ -210,7 +217,7 @@
     progress {
         display: block;
         width: 100%;
-        accent-color: #494fa5;
+        accent-color: var(--accent);
     }
 
     input,
@@ -226,15 +233,15 @@
         width: 100%;
         padding: 0 0.75rem;
         color: inherit;
-        background: white;
-        border: 1px solid #787886;
+        background: var(--surface);
+        border: 1px solid light-dark(#787886, #90909e);
         border-radius: 0.4rem;
     }
 
     button {
         margin-top: 0.5rem;
-        color: white;
-        background: #494fa5;
+        color: light-dark(white, #202348);
+        background: var(--accent);
         border: 0;
         border-radius: 1.5rem;
         font-weight: 600;
