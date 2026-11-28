@@ -1,6 +1,7 @@
 import type { Progress } from "../progress.ts";
 import { patchPhoenix } from "./dex.ts";
 import { editManifest, validatePackage } from "./manifest.ts";
+import { patchPhoenixHost } from "./native.ts";
 import { mergeResources } from "./resources.ts";
 import { signApk } from "./sign.ts";
 import { type Entry, pack, readZip, replaceEntry, unpack } from "./zip.ts";
@@ -36,7 +37,11 @@ export async function buildApk(
             if (output.has(entry.name)) {
                 throw new Error("Duplicate APK entry: " + entry.name);
             }
-            if (entry.name.endsWith(".so") && entry.method !== 0) {
+            if (entry.name.endsWith("liblibdiscord_wasm_host.so")) {
+                const bytes = await unpack(entry);
+                patchPhoenixHost(bytes);
+                await replaceEntry(entry, bytes, false);
+            } else if (entry.name.endsWith(".so") && entry.method !== 0) {
                 await replaceEntry(entry, await unpack(entry), false);
             }
             output.set(entry.name, entry);

@@ -5,5 +5,9 @@ import { defineConfig } from "astro/config";
 export default defineConfig({
     adapter: cloudflare({ imageService: "passthrough" }),
     session: false,
-    integrations: [svelte()]
+    integrations: [svelte()],
+
+    server: {
+        allowedHosts: import.meta.env.DEV || undefined
+    }
 });
