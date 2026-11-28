@@ -1,0 +1,50 @@
+---
+import DownloadForm from "../components/DownloadForm.svelte";
+---
+
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width" />
+        <title>Discord Phoenix for Android</title>
+    </head>
+    <body>
+        <main>
+            <h1>Discord Phoenix for Android</h1>
+            <p>Build a signed APK of the latest Discord alpha with Phoenix enabled for your device.</p>
+            <DownloadForm client:load />
+        </main>
+    </body>
+</html>
+
+<style>
+    body {
+        font-family: Roboto, system-ui, sans-serif;
+        color: #232331;
+        margin: 0;
+        padding: clamp(1rem, 8vw, 6rem) 1rem;
+        background: #f4f4f8;
+    }
+
+    main {
+        max-width: 26rem;
+        margin: auto;
+        padding: clamp(1.25rem, 4vw, 2.5rem);
+        border: 1px solid #dddde6;
+        border-radius: 1.25rem;
+        background: white;
+    }
+
+    h1 {
+        font-size: 1.8rem;
+        line-height: 1.15;
+        margin: 0;
+    }
+
+    p {
+        margin: 0.75rem 0 2rem;
+        line-height: 1.5;
+        color: #545460;
+    }
+</style>
