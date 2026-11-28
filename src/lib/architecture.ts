@@ -11,7 +11,7 @@ export async function detectAndroidArchitecture(
     browser: BrowserNavigator
 ): Promise<keyof typeof architectures | undefined> {
     const { userAgentData, platform, userAgent } = browser;
-    if (userAgentData?.platform !== "Android" && !/\bAndroid\b/i.test(userAgent)) {
+    if (!/\bAndroid\b/i.test(userAgent)) {
         return;
     }
 
