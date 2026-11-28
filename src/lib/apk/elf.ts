@@ -16,7 +16,11 @@ export function readElfCode(bytes: Bytes) {
     }
 
     function fileWord(offset: number) {
-        return is64Bit ? Number(data.getBigUint64(offset, true)) : data.getUint32(offset, true);
+        const value = is64Bit ? Number(data.getBigUint64(offset, true)) : data.getUint32(offset, true);
+        if (!Number.isSafeInteger(value)) {
+            throw new Error("ELF value exceeds the supported integer range.");
+        }
+        return value;
     }
 
     function* headers(table: number, stride: number, count: number, minimumSize: number) {
@@ -28,14 +32,29 @@ export function readElfCode(bytes: Bytes) {
         }
     }
 
-    const code: DataView[] = [];
-    function addCode(offset: number, size: number) {
-        if (offset + size > bytes.length) {
-            throw new Error("Executable range extends past the end of the ELF file.");
+    const segments: { offset: number; address: number; size: number }[] = [];
+    const programTable = fileWord(is64Bit ? 32 : 28);
+    const programStride = data.getUint16(is64Bit ? 54 : 42, true);
+    const programCount = data.getUint16(is64Bit ? 56 : 44, true);
+    for (const segment of headers(programTable, programStride, programCount, is64Bit ? 56 : 32)) {
+        const type = data.getUint32(segment, true);
+        const flags = data.getUint32(segment + (is64Bit ? 4 : 24), true);
+        if (type !== 1 || (flags & 1) === 0) {
+            continue;
         }
-        code.push(new DataView(bytes.buffer, bytes.byteOffset + offset, size));
+        const offset = fileWord(segment + (is64Bit ? 8 : 4));
+        const address = fileWord(segment + (is64Bit ? 16 : 8));
+        const size = fileWord(segment + (is64Bit ? 32 : 16));
+        const memorySize = fileWord(segment + (is64Bit ? 40 : 20));
+        if (size > memorySize || offset + size > bytes.length) {
+            throw new Error("Invalid executable ELF segment.");
+        }
+        if (size) {
+            segments.push({ offset, address, size });
+        }
     }
 
+    const code: DataView[] = [];
     const sectionTable = fileWord(is64Bit ? 40 : 32);
     const sectionCount = data.getUint16(is64Bit ? 60 : 48, true);
     if (sectionTable || sectionCount) {
@@ -44,25 +63,27 @@ export function readElfCode(bytes: Bytes) {
             const type = data.getUint32(section + 4, true);
             const flags = data.getUint32(section + 8, true);
             // SHT_PROGBITS with both SHF_ALLOC and SHF_EXECINSTR.
-            if (type === 1 && (flags & 6) === 6) {
-                const offset = fileWord(section + (is64Bit ? 24 : 16));
-                const size = fileWord(section + (is64Bit ? 32 : 20));
-                addCode(offset, size);
+            if (type !== 1 || (flags & 6) !== 6) {
+                continue;
             }
+            const address = fileWord(section + (is64Bit ? 16 : 12));
+            const offset = fileWord(section + (is64Bit ? 24 : 16));
+            const size = fileWord(section + (is64Bit ? 32 : 20));
+            if (!size) {
+                continue;
+            }
+            const mapped = segments.some(segment => {
+                const delta = offset - segment.offset;
+                return delta >= 0 && delta <= segment.size - size && delta === address - segment.address;
+            });
+            if (!mapped) {
+                throw new Error("Executable ELF section is outside its load mapping.");
+            }
+            code.push(view(bytes.subarray(offset, offset + size)));
         }
     } else {
-        // Section headers are optional. The loader uses executable PT_LOAD segments.
-        const programTable = fileWord(is64Bit ? 32 : 28);
-        const stride = data.getUint16(is64Bit ? 54 : 42, true);
-        const count = data.getUint16(is64Bit ? 56 : 44, true);
-        for (const segment of headers(programTable, stride, count, is64Bit ? 56 : 32)) {
-            const type = data.getUint32(segment, true);
-            const flags = data.getUint32(segment + (is64Bit ? 4 : 24), true);
-            if (type === 1 && (flags & 1) !== 0) {
-                const offset = fileWord(segment + (is64Bit ? 8 : 4));
-                const size = fileWord(segment + (is64Bit ? 32 : 16));
-                addCode(offset, size);
-            }
+        for (const { offset, size } of segments) {
+            code.push(view(bytes.subarray(offset, offset + size)));
         }
     }
     if (!code.length) {
