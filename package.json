@@ -1,6 +1,7 @@
 {
     "name": "phoenix-android-patcher",
     "private": true,
+    "packageManager": "pnpm@12.18.0",
     "type": "module",
     "scripts": {
         "dev": "astro dev",
