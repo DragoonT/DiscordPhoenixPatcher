@@ -18,9 +18,21 @@ export async function buildApk(
         throw new Error("Expected a base APK and three configuration splits.");
     }
     const [base, architecture, density, language] = await Promise.all(files.map(readZip));
-    if (!architecture.some(entry => /^lib\/[^/]+\/liblibdiscord_wasm_host\.so$/.test(entry.name))) {
+    const hosts = architecture.filter(entry => /^lib\/[^/]+\/liblibdiscord_wasm_host\.so$/.test(entry.name));
+    if (!hosts.length) {
         throw new Error("This architecture has no Phoenix host.");
     }
+    progress({ status: "Patching Phoenix…", completed: 1, total: 4 });
+    for (const entry of hosts) {
+        const bytes = await unpack(entry);
+        try {
+            patchPhoenixHost(bytes, entry.name.split("/")[1]);
+        } catch (error) {
+            throw new Error(`${entry.name}: ${error instanceof Error ? error.message : error}`, { cause: error });
+        }
+        await replaceEntry(entry, bytes, false);
+    }
+
     const output = new Map<string, Entry>();
     for (const [index, entries] of [base, architecture, density, language].entries()) {
         for (const entry of entries) {
@@ -37,18 +49,13 @@ export async function buildApk(
             if (output.has(entry.name)) {
                 throw new Error("Duplicate APK entry: " + entry.name);
             }
-            if (entry.name.endsWith("liblibdiscord_wasm_host.so")) {
-                const bytes = await unpack(entry);
-                patchPhoenixHost(bytes);
-                await replaceEntry(entry, bytes, false);
-            } else if (entry.name.endsWith(".so") && entry.method !== 0) {
+            if (entry.name.endsWith(".so") && entry.method !== 0) {
                 await replaceEntry(entry, await unpack(entry), false);
             }
             output.set(entry.name, entry);
         }
     }
 
-    progress({ status: "Patching Phoenix…", completed: 1, total: 4 });
     let patched = false;
     for (const entry of base.filter(entry => /^classes\d*\.dex$/.test(entry.name))) {
         const bytes = await unpack(entry);

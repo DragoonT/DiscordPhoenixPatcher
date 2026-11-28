@@ -1,4 +1,5 @@
-import { type Bytes, view } from "./binary.ts";
+import type { Bytes } from "./binary.ts";
+import { readElfCode } from "./elf.ts";
 
 type ApplyPatch = () => void;
 
@@ -124,32 +125,36 @@ function matchX64(data: DataView, offset: number): ApplyPatch | undefined {
 }
 
 const patches = new Map([
-    [0xb7, { alignment: 4, minimumSize: 28, match: matchArm64 }],
-    [0x28, { alignment: 2, minimumSize: 12, match: matchThumb }],
-    [0x3e, { alignment: 1, minimumSize: 15, match: matchX64 }]
+    ["arm64-v8a", { machine: 0xb7, is64Bit: true, alignment: 4, minimumSize: 28, match: matchArm64 }],
+    ["armeabi-v7a", { machine: 0x28, is64Bit: false, alignment: 2, minimumSize: 12, match: matchThumb }],
+    ["x86_64", { machine: 0x3e, is64Bit: true, alignment: 1, minimumSize: 15, match: matchX64 }]
 ]);
 
-export function patchPhoenixHost(bytes: Bytes) {
-    const data = view(bytes);
-    const machine = data.getUint16(18, true);
-    const patch = patches.get(machine);
+export function patchPhoenixHost(bytes: Bytes, abi: string) {
+    const patch = patches.get(abi);
     if (!patch) {
-        throw new Error("Didn't find suitable patch for this machine.");
+        throw new Error("Unsupported Phoenix host architecture: " + abi);
+    }
+    const { machine, is64Bit, code } = readElfCode(bytes);
+    if (machine !== patch.machine || is64Bit !== patch.is64Bit) {
+        throw new Error("Phoenix host ELF architecture does not match " + abi + ".");
     }
 
     let apply: ApplyPatch | undefined;
-    for (let offset = 0; offset <= data.byteLength - patch.minimumSize; offset += patch.alignment) {
-        const match = patch.match(data, offset);
-        if (!match) {
-            continue;
+    for (const section of code) {
+        for (let offset = 0; offset <= section.byteLength - patch.minimumSize; offset += patch.alignment) {
+            const match = patch.match(section, offset);
+            if (!match) {
+                continue;
+            }
+            if (apply) {
+                throw new Error("Multiple Phoenix host patch sites found for " + abi + ".");
+            }
+            apply = match;
         }
-        if (apply) {
-            throw new Error("Ambiguous");
-        }
-        apply = match;
     }
     if (!apply) {
-        throw new Error("Didn't find suitable patch for this machine.");
+        throw new Error("No Phoenix host patch site found for " + abi + " in this build.");
     }
     apply();
 }
