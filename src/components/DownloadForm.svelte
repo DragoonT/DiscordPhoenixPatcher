@@ -3,7 +3,7 @@
 
     import { defaultPackage, validatePackage } from "../lib/apk/manifest.ts";
     import { generateKey } from "../lib/apk/sign.ts";
-    import type { BuildMessage, BuildRequest } from "../lib/build.worker.ts";
+    import type { BuildMessage, BuildRequest, SplitProgress } from "../lib/build.worker.ts";
     import type { Progress } from "../lib/progress.ts";
     import { architectures, densities, languages } from "../lib/splits.ts";
 
@@ -11,6 +11,7 @@
     let density = $state("xxhdpi");
     let language = $state("en");
     let packageName = $state(defaultPackage);
+    let downloads = $state<SplitProgress[]>([]);
     let progress = $state<Progress>();
     let error = $state("");
     let busy = $state(false);
@@ -34,6 +35,7 @@
         worker?.terminate();
         worker = undefined;
         busy = false;
+        downloads = [];
         progress = undefined;
     }
 
@@ -53,7 +55,16 @@
             const key = await localKey();
             worker = new Worker(new URL("../lib/build.worker.ts", import.meta.url), { type: "module" });
             worker.onmessage = ({ data }: MessageEvent<BuildMessage>) => {
+                if ("downloads" in data) {
+                    downloads = data.downloads;
+                    return;
+                }
+                if ("download" in data) {
+                    downloads = downloads.map(file => (file.split === data.download.split ? data.download : file));
+                    return;
+                }
                 if ("status" in data) {
+                    downloads = [];
                     progress = data;
                     return;
                 }
@@ -77,6 +88,13 @@
             error = cause instanceof Error ? cause.message : "Could not start the build.";
             finish();
         }
+    }
+
+    function formatSize(bytes: number) {
+        if (bytes < 1024 * 1024) {
+            return `${Math.round(bytes / 1024)} KiB`;
+        }
+        return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
     }
 
     onDestroy(() => {
@@ -129,7 +147,27 @@
         <input bind:value={packageName} required maxlength="127" spellcheck="false" autocapitalize="none" />
     </label>
     <button type="submit" disabled={busy}>Build and download APK</button>
-    {#if busy}
+    {#if downloads.length}
+        <div class="downloads">
+            {#each downloads as file (file.split)}
+                <div>
+                    <div class="download-label">
+                        <small>{file.split}.apk</small>
+                        <small>
+                            {formatSize(file.loaded)}{file.total ? ` / ${formatSize(file.total)}` : ""}{file.done
+                                ? " · Done"
+                                : ""}
+                        </small>
+                    </div>
+                    <progress
+                        aria-label={`Downloading ${file.split}.apk`}
+                        value={file.total ? file.loaded : undefined}
+                        max={file.total}
+                    ></progress>
+                </div>
+            {/each}
+        </div>
+    {:else if busy}
         <div>
             <small id="build-status" role="status">{progress?.status ?? "Preparing build…"}</small>
             <progress aria-labelledby="build-status" value={progress?.completed} max={progress?.total}></progress>
@@ -156,6 +194,17 @@
     label {
         gap: 0.45rem;
         font-weight: 600;
+    }
+
+    .downloads {
+        display: grid;
+        gap: 0.75rem;
+    }
+
+    .download-label {
+        display: flex;
+        justify-content: space-between;
+        gap: 0.5rem;
     }
 
     progress {

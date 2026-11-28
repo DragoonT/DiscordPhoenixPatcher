@@ -39,6 +39,10 @@ export const GET: APIRoute = async ({ url, request, locals }) => {
                 "Cache-Control": "public, max-age=31536000, s-maxage=31536000, immutable"
             }
         });
+        const size = response.headers.get("Content-Length");
+        if (size && !response.headers.has("Content-Encoding")) {
+            download.headers.set("X-APK-Size", size);
+        }
         locals.cfContext.waitUntil(cache.put(cacheKey, download.clone()));
         return download;
     } catch {
