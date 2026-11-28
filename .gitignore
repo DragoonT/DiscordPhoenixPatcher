@@ -2,5 +2,6 @@ node_modules/
 .astro/
 dist/
 phoenix.apk
-.wrangler/
+.wrangler
+worker-configuration.d.ts
 AGENTS.override.md

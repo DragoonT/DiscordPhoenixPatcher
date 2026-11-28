@@ -1,6 +1,6 @@
 {
     "extends": "astro/tsconfigs/strict",
     "compilerOptions": {
-        "types": ["node", "./.wrangler/worker-configuration.d.ts"]
+        "types": ["node", "./worker-configuration.d.ts"]
     }
 }
