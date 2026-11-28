@@ -1,3 +1,5 @@
+import type { Progress } from "./progress.ts";
+
 export const architectures = {
     arm64_v8a: "ARM64 (arm64-v8a)",
     armeabi_v7a: "ARM 32-bit (armeabi-v7a)",
@@ -39,4 +41,29 @@ export async function latestAlpha(): Promise<number> {
         throw new Error("Invalid Discord alpha version.");
     }
     return alpha;
+}
+
+export async function downloadSplits(
+    splits: string[],
+    fetchSplit: (split: string) => Promise<Response>,
+    progress: (update: Progress) => void
+) {
+    let completed = 0;
+    function report() {
+        progress({ status: "Downloading APKs…", completed, total: splits.length });
+    }
+
+    report();
+    return Promise.all(
+        splits.map(async split => {
+            const response = await fetchSplit(split);
+            if (!response.ok) {
+                throw new Error("Could not download " + split + ".apk");
+            }
+            const file = await response.blob();
+            completed++;
+            report();
+            return file;
+        })
+    );
 }

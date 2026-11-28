@@ -9,7 +9,9 @@ import { parseArgs } from "node:util";
 import { buildApk } from "../src/lib/apk/build.ts";
 import { defaultPackage, validatePackage } from "../src/lib/apk/manifest.ts";
 import { generateKey } from "../src/lib/apk/sign.ts";
-import { latestAlpha, selectedSplits, tracker } from "../src/lib/splits.ts";
+import { downloadSplit } from "../src/lib/download.ts";
+import type { Progress } from "../src/lib/progress.ts";
+import { downloadSplits, latestAlpha, selectedSplits } from "../src/lib/splits.ts";
 
 async function signingKey(path: string): Promise<JsonWebKey> {
     try {
@@ -45,6 +47,17 @@ function defaultKeyPath(): string {
     return join(state, "phoenix-android-patcher/cli-signing-key.json");
 }
 
+function showProgress({ status, completed, total }: Progress) {
+    const filled = Math.floor((completed / total) * 20);
+    const bar = "#".repeat(filled) + "-".repeat(20 - filled);
+    const line = `[${bar}] ${completed}/${total} ${status}`;
+    if (process.stderr.isTTY) {
+        process.stderr.write("\r\x1b[K" + line);
+    } else {
+        console.error(line);
+    }
+}
+
 async function main() {
     const { values } = parseArgs({
         options: {
@@ -72,21 +85,19 @@ async function main() {
     }
     validatePackage(values.package);
     const splits = selectedSplits(values.architecture, values.density, values.language);
-    const version = values.input ? undefined : await latestAlpha();
-    const files = await Promise.all(
-        splits.map(async split => {
-            if (values.input) {
-                return openAsBlob(join(values.input, split + ".apk"));
-            }
-            const response = await fetch(`${tracker}/download/${version}/${split}`);
-            if (!response.ok) {
-                throw new Error("Could not download " + split + ".apk");
-            }
-            return response.blob();
-        })
-    );
+    let files: Blob[];
+    if (values.input) {
+        const directory = values.input;
+        files = await Promise.all(splits.map(split => openAsBlob(join(directory, split + ".apk"))));
+    } else {
+        const version = await latestAlpha();
+        files = await downloadSplits(splits, split => downloadSplit(version, split), showProgress);
+    }
     const key = await signingKey(values.key ?? defaultKeyPath());
-    const apk = await buildApk(files, values.package, key, console.log);
+    const apk = await buildApk(files, values.package, key, showProgress);
+    if (process.stderr.isTTY) {
+        process.stderr.write("\n");
+    }
     const output = values.output ?? values.package + ".apk";
     const file = await open(output, "wx");
     try {
@@ -101,6 +112,9 @@ async function main() {
 }
 
 main().catch(error => {
+    if (process.stderr.isTTY) {
+        process.stderr.write("\n");
+    }
     console.error(error.message);
     process.exitCode = 1;
 });

@@ -1,3 +1,4 @@
+import type { Progress } from "../progress.ts";
 import { patchPhoenix } from "./dex.ts";
 import { editManifest, validatePackage } from "./manifest.ts";
 import { mergeResources } from "./resources.ts";
@@ -8,10 +9,10 @@ export async function buildApk(
     files: Blob[],
     packageName: string,
     key: JsonWebKey,
-    progress: (message: string) => void
+    progress: (update: Progress) => void
 ) {
     validatePackage(packageName);
-    progress("Reading APKs…");
+    progress({ status: "Reading APKs…", completed: 0, total: 4 });
     if (files.length !== 4) {
         throw new Error("Expected a base APK and three configuration splits.");
     }
@@ -42,7 +43,7 @@ export async function buildApk(
         }
     }
 
-    progress("Patching Phoenix…");
+    progress({ status: "Patching Phoenix…", completed: 1, total: 4 });
     let patched = false;
     for (const entry of base.filter(entry => /^classes\d*\.dex$/.test(entry.name))) {
         const bytes = await unpack(entry);
@@ -56,7 +57,7 @@ export async function buildApk(
         throw new Error("This build has no Phoenix launcher.");
     }
 
-    progress("Merging Android resources…");
+    progress({ status: "Merging Android resources…", completed: 2, total: 4 });
     const manifest = output.get("AndroidManifest.xml");
     const resources = output.get("resources.arsc");
     if (!manifest || !resources) {
@@ -73,6 +74,8 @@ export async function buildApk(
         })
     );
     await replaceEntry(resources, mergeResources(tables, packageName), false);
-    progress("Signing APK…");
-    return signApk(pack([...output.values()]), key);
+    progress({ status: "Signing APK…", completed: 3, total: 4 });
+    const apk = await signApk(pack([...output.values()]), key);
+    progress({ status: "APK built.", completed: 4, total: 4 });
+    return apk;
 }

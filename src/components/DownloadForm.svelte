@@ -4,13 +4,14 @@
     import { defaultPackage, validatePackage } from "../lib/apk/manifest.ts";
     import { generateKey } from "../lib/apk/sign.ts";
     import type { BuildMessage, BuildRequest } from "../lib/build.worker.ts";
+    import type { Progress } from "../lib/progress.ts";
     import { architectures, densities, languages } from "../lib/splits.ts";
 
     let architecture = $state("arm64_v8a");
     let density = $state("xxhdpi");
     let language = $state("en");
     let packageName = $state(defaultPackage);
-    let status = $state("");
+    let progress = $state<Progress>();
     let error = $state("");
     let busy = $state(false);
     let download = $state<{ url: string; filename: string }>();
@@ -33,7 +34,7 @@
         worker?.terminate();
         worker = undefined;
         busy = false;
-        status = "";
+        progress = undefined;
     }
 
     async function submit(event: SubmitEvent) {
@@ -53,7 +54,7 @@
             worker = new Worker(new URL("../lib/build.worker.ts", import.meta.url), { type: "module" });
             worker.onmessage = ({ data }: MessageEvent<BuildMessage>) => {
                 if ("status" in data) {
-                    status = data.status;
+                    progress = data;
                     return;
                 }
                 if ("error" in data) {
@@ -71,7 +72,6 @@
                 error = event.message || "The build worker stopped.";
                 finish();
             };
-            status = "Downloading APKs…";
             worker.postMessage({ architecture, density, language, packageName, key } satisfies BuildRequest);
         } catch (cause) {
             error = cause instanceof Error ? cause.message : "Could not start the build.";
@@ -129,8 +129,11 @@
         <input bind:value={packageName} required maxlength="127" spellcheck="false" autocapitalize="none" />
     </label>
     <button type="submit" disabled={busy}>Build and download APK</button>
-    {#if status}
-        <small role="status">{status}</small>
+    {#if busy}
+        <div>
+            <small id="build-status" role="status">{progress?.status ?? "Preparing build…"}</small>
+            <progress aria-labelledby="build-status" value={progress?.completed} max={progress?.total}></progress>
+        </div>
     {/if}
     {#if error}
         <small role="alert">{error}</small>
@@ -153,6 +156,12 @@
     label {
         gap: 0.45rem;
         font-weight: 600;
+    }
+
+    progress {
+        display: block;
+        width: 100%;
+        accent-color: #494fa5;
     }
 
     input,
