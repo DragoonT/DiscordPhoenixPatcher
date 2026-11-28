@@ -1,9 +1,22 @@
 # Discord Phoenix for Android
 
-Run `pnpm dev` to start the patcher. For production, run `pnpm build` and then `node dist/server/entry.mjs`.
+Build a single signed Discord alpha APK with Phoenix enabled. The default application ID is `com.discord.phoenix`, so it can be installed alongside Discord. Choose a different package name in the form or with the CLI.
 
-The server needs Node.js 24, a JDK 17 or newer, apktool 3, zip, unzip, and Android SDK Build Tools with aapt2, zipalign and apksigner. Set `ANDROID_HOME` to the SDK or `ANDROID_BUILD_TOOLS` to a specific build-tools directory. Set `BUNDLETOOL_CLASSPATH` to Google's bundletool-all JAR. The patcher also recognizes the local Gradle installation of bundletool 1.18.3.
+## Website
 
-Each download builds one APK from the latest alpha and the selected architecture, density and language splits. The patch selects Phoenix when the launch preference is unset. Discord's existing preference and crash recovery still apply.
+Run `pnpm dev`. For production, run `pnpm build` and then `node dist/server/entry.mjs`. Serve the site over HTTPS or localhost so the browser can use Web Crypto.
 
-The server generates a dedicated signing key on first use under `$XDG_STATE_HOME/discord-phoenix/signing`, defaulting to `~/.local/state/discord-phoenix/signing`. Set `PHOENIX_SIGNING_DIR` to choose a persistent private directory. Keep the key and password together across deployments so Android accepts updates. Installing over the official Discord app requires the official signing key, so use a device without that installation for the first install.
+The server streams the original APK splits from the Vendetta tracker. A web worker on the user's device patches the launch preference, merges the selected splits, rewrites the application ID and provider authorities, aligns the native libraries and signs the APK. The browser keeps its signing key in this site's local storage. Keep that storage and reuse the same package name to install future builds as updates.
+
+## Node CLI
+
+Use Node.js 24 or newer. This builds from the latest alpha using the same TypeScript implementation as the browser.
+
+```sh
+node scripts/patch.ts --architecture arm64_v8a --density xxhdpi --language en \
+    --package com.example.phoenix --output phoenix.apk
+```
+
+To use APKs already on disk, add `--input DIRECTORY`. The directory must contain `base.apk` and the three selected `config.*.apk` files. Run `pnpm patch-apk --help` for all options.
+
+The CLI generates a private signing key at `$XDG_STATE_HOME/discord-phoenix/cli-signing-key.json`, defaulting to `~/.local/state/discord-phoenix/cli-signing-key.json`. Use `--key FILE` to choose another location. Keep this file for updates. Browser profiles and the CLI generate independent keys.
