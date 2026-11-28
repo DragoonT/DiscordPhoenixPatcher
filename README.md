@@ -4,9 +4,9 @@ Build a single signed Discord alpha APK with Phoenix enabled. The default applic
 
 ## Website
 
-Run `pnpm dev`. For production, run `pnpm build` and then `node dist/server/entry.mjs`. Serve the site over HTTPS or localhost so the browser can use Web Crypto.
+Run `pnpm dev`. Run `pnpm build` and `pnpm preview` to try the production build locally, or `pnpm deploy` to build and deploy to Cloudflare Workers. The build generates Worker types from `wrangler.jsonc`. Run `pnpm generate-types` to refresh them separately. Serve the site over HTTPS or localhost so the browser can use Web Crypto.
 
-The server streams the original APK splits from the Vendetta tracker. A web worker on the user's device patches the launch preference, merges the selected splits, rewrites the application ID and provider authorities, aligns the native libraries and signs the APK. The browser keeps its signing key in this site's local storage. Keep that storage and reuse the same package name to install future builds as updates.
+Cloudflare serves the prerendered page and its static assets. The download Worker streams APK splits from the Vendetta tracker and caches successful downloads by version and split for up to one year. A web worker on the user's device patches the launch preference, merges the selected splits, rewrites the application ID and provider authorities, aligns the native libraries and signs the APK. The browser keeps its signing key in this site's local storage. Keep that storage and reuse the same package name to install future builds as updates.
 
 ## Node CLI
 

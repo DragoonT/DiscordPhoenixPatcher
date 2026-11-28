@@ -4,14 +4,27 @@
     "type": "module",
     "scripts": {
         "dev": "astro dev",
-        "build": "astro build",
-        "preview": "astro preview",
-        "patch-apk": "node scripts/patch.ts"
+        "build": "pnpm generate-types && astro build",
+        "preview": "wrangler dev",
+        "patch-apk": "node scripts/patch.ts",
+        "deploy": "pnpm build && wrangler deploy",
+        "generate-types": "wrangler types .wrangler/worker-configuration.d.ts",
+        "test": "pnpm check && pnpm fmt:check",
+        "check": "pnpm generate-types && astro check",
+        "fmt": "oxfmt --write",
+        "fmt:check": "oxfmt --check"
     },
     "dependencies": {
-        "@astrojs/node": "^11.1.14",
+        "@astrojs/check": "^0.9.12",
+        "@astrojs/cloudflare": "^14.4.9",
         "@astrojs/svelte": "^9.1.6",
         "astro": "^7.4.13",
-        "svelte": "^5.59.2"
+        "svelte": "^5.59.2",
+        "typescript": "^6.0.3"
+    },
+    "devDependencies": {
+        "@types/node": "^24.19.4",
+        "oxfmt": "^0.80.0",
+        "wrangler": "^4.169.0"
     }
 }

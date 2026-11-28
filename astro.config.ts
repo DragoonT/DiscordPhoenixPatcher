@@ -1,8 +1,9 @@
-import node from "@astrojs/node";
+import cloudflare from "@astrojs/cloudflare";
 import svelte from "@astrojs/svelte";
 import { defineConfig } from "astro/config";
 
 export default defineConfig({
-    adapter: node({ mode: "standalone" }),
+    adapter: cloudflare({ imageService: "passthrough" }),
+    session: false,
     integrations: [svelte()]
 });

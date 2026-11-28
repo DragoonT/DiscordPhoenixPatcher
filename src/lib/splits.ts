@@ -33,9 +33,10 @@ export async function latestAlpha(): Promise<number> {
     if (!response.ok) {
         throw new Error("Could not read the Discord alpha tracker.");
     }
-    const { latest } = await response.json();
-    if (!Number.isSafeInteger(latest?.alpha) || latest.alpha <= 0) {
+    const { latest } = (await response.json()) as { latest?: { alpha?: number } };
+    const alpha = latest?.alpha;
+    if (typeof alpha !== "number" || !Number.isSafeInteger(alpha) || alpha <= 0) {
         throw new Error("Invalid Discord alpha version.");
     }
-    return latest.alpha;
+    return alpha;
 }
