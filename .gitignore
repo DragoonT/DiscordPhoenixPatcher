@@ -3,3 +3,4 @@ node_modules/
 dist/
 phoenix.apk
 .wrangler/
+AGENTS.override.md

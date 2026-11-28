@@ -1,4 +1,4 @@
-# Phoenix patcher
+# Phoenix Android Patcher
 
 A web patcher for Discord's Android APK, enabling Phoenix
 

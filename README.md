@@ -1,4 +1,4 @@
-# Discord Phoenix for Android
+# Phoenix Android Patcher
 
 Build a single signed Discord alpha APK with Phoenix enabled. The default application ID is `com.discord.phoenix`, so it can be installed alongside Discord. Choose a different package name in the form or with the CLI.
 
@@ -19,4 +19,4 @@ node scripts/patch.ts --architecture arm64_v8a --density xxhdpi --language en \
 
 To use APKs already on disk, add `--input DIRECTORY`. The directory must contain `base.apk` and the three selected `config.*.apk` files. Run `pnpm patch-apk --help` for all options.
 
-The CLI generates a private signing key at `$XDG_STATE_HOME/discord-phoenix/cli-signing-key.json`, defaulting to `~/.local/state/discord-phoenix/cli-signing-key.json`. Use `--key FILE` to choose another location. Keep this file for updates. Browser profiles and the CLI generate independent keys.
+The CLI generates a private signing key at `$XDG_STATE_HOME/phoenix-android-patcher/cli-signing-key.json`, defaulting to `~/.local/state/phoenix-android-patcher/cli-signing-key.json`. Existing installations continue using their key in the old `discord-phoenix` directory. Use `--key FILE` to choose another location. Keep this file for updates. Browser profiles and the CLI generate independent keys.

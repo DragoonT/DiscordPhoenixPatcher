@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { openAsBlob } from "node:fs";
+import { openAsBlob, statSync } from "node:fs";
 import { link, mkdir, open, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -34,6 +34,15 @@ async function signingKey(path: string): Promise<JsonWebKey> {
         await rm(staging, { force: true });
     }
     return JSON.parse(await readFile(path, "utf8"));
+}
+
+function defaultKeyPath(): string {
+    const state = process.env.XDG_STATE_HOME ?? join(homedir(), ".local/state");
+    const legacyPath = join(state, "discord-phoenix/cli-signing-key.json");
+    if (statSync(legacyPath, { throwIfNoEntry: false })) {
+        return legacyPath;
+    }
+    return join(state, "phoenix-android-patcher/cli-signing-key.json");
 }
 
 async function main() {
@@ -76,8 +85,7 @@ async function main() {
             return response.blob();
         })
     );
-    const state = process.env.XDG_STATE_HOME ?? join(homedir(), ".local/state");
-    const key = await signingKey(values.key ?? join(state, "discord-phoenix/cli-signing-key.json"));
+    const key = await signingKey(values.key ?? defaultKeyPath());
     const apk = await buildApk(files, values.package, key, console.log);
     const output = values.output ?? values.package + ".apk";
     const file = await open(output, "wx");

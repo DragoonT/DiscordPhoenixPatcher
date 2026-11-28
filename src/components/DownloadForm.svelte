@@ -17,13 +17,14 @@
     let worker: Worker | undefined;
 
     async function localKey(): Promise<JsonWebKey> {
-        return navigator.locks.request("phoenix-signing-key", async () => {
-            const saved = localStorage.getItem("phoenix-signing-key");
+        const storageKey = "phoenix-android-patcher-signing-key";
+        return navigator.locks.request(storageKey, async () => {
+            const saved = localStorage.getItem(storageKey) ?? localStorage.getItem("phoenix-signing-key");
             if (saved) {
                 return JSON.parse(saved);
             }
             const key = await generateKey();
-            localStorage.setItem("phoenix-signing-key", JSON.stringify(key));
+            localStorage.setItem(storageKey, JSON.stringify(key));
             return key;
         });
     }
