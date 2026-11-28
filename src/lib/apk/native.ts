@@ -1,133 +1,220 @@
-import type { Bytes } from "./binary.ts";
-import { readElfCode } from "./elf.ts";
+import { type Bytes, utf8, view } from "./binary.ts";
+import { relativeRelocations } from "./elf-relocations.ts";
+import { readElf } from "./elf.ts";
+import { thumbFunctionLookup, thumbReferences } from "./native-thumb.ts";
 
-type ApplyPatch = () => void;
+type Elf = ReturnType<typeof readElf>;
+type Section = ReturnType<Elf["section"]>;
+type CodeRange = { start: number; end: number };
 
-function matchArm64(data: DataView, offset: number): ApplyPatch | undefined {
-    // ldrb wValue, [xPointer, #0x10]; cmp wValue, #2; cset wResult, ne
-    const load = data.getUint32(offset, true);
-    if ((load & 0xfffffc00) !== 0x39404000) {
-        return;
+const experiment = "2026-11-phoenix-app-access";
+
+function experimentSlots(elf: Elf, relativeType: number | undefined, relocationLimit: number) {
+    const name = utf8.encode(experiment);
+    const rodata = elf.section(".rodata");
+    const strings = new Set<number>();
+    for (let index = rodata.bytes.indexOf(name[0]); index >= 0; index = rodata.bytes.indexOf(name[0], index + 1)) {
+        if (name.every((byte, offset) => rodata.bytes[index + offset] === byte)) {
+            strings.add(rodata.address + index);
+        }
+    }
+    if (!strings.size) {
+        throw new Error(`Missing Phoenix host experiment ${experiment}.`);
     }
 
-    const value = load & 0x1f;
-    const compare = data.getUint32(offset + 4, true);
-    const set = data.getUint32(offset + 8, true);
-    if (compare !== (0x7100081f | (value << 5)) || (set & 0xffffffe0) !== 0x1a9f07e0) {
-        return;
+    const width = elf.is64Bit ? 8 : 4;
+    const slots = new Set<number>();
+    const segments = elf.dataSegments.map(segment => ({ address: segment.address, data: view(segment.bytes) }));
+
+    function hasExperimentLength(data: DataView, offset: number) {
+        return (
+            data.getUint32(offset + width, true) === name.length &&
+            (!elf.is64Bit || data.getUint32(offset + width + 4, true) === 0)
+        );
     }
 
-    // Both fallback paths write zero to the same result register.
-    const zero = 0x2a1f03e0 | (set & 0x1f);
-    if (
-        data.getUint32(offset + 12, true) !== 0x14000004 ||
-        data.getUint32(offset + 16, true) !== zero ||
-        data.getUint32(offset + 20, true) >>> 26 !== 0b000101 ||
-        data.getUint32(offset + 24, true) !== zero
-    ) {
-        return;
+    for (const { address, data } of segments) {
+        const alignment = (width - (address % width)) % width;
+        for (let offset = alignment; offset <= data.byteLength - 2 * width; offset += width) {
+            if (!hasExperimentLength(data, offset)) {
+                continue;
+            }
+            const pointer = elf.is64Bit ? Number(data.getBigUint64(offset, true)) : data.getUint32(offset, true);
+            if (strings.has(pointer)) {
+                slots.add(address + offset);
+            }
+        }
     }
 
-    return () => data.setUint32(offset + 8, zero, true);
+    // ELF64 RELA stores some pointers only as relocation addends.
+    if (relativeType !== undefined) {
+        for (const { address, addend } of relativeRelocations(elf.relocations, relativeType, relocationLimit)) {
+            if (!strings.has(addend) || address % width !== 0) {
+                continue;
+            }
+            const mapped = segments.some(segment => {
+                const offset = address - segment.address;
+                return (
+                    offset >= 0 &&
+                    offset <= segment.data.byteLength - 2 * width &&
+                    hasExperimentLength(segment.data, offset)
+                );
+            });
+            if (mapped) {
+                slots.add(address);
+            }
+        }
+    }
+
+    if (!slots.size) {
+        throw new Error(`Missing Phoenix host table for experiment ${experiment}.`);
+    }
+    return slots;
 }
 
-function matchThumb(data: DataView, offset: number): ApplyPatch | undefined {
-    // ldrb rValue, [rPointer, #8]; subs rResult, rValue, #2; it ne
-    const load = data.getUint16(offset, true);
-    if ((load & 0xffc0) !== 0x7a00) {
-        return;
-    }
+function* arm64References({ address, bytes }: Section, slots: Set<number>) {
+    const code = view(bytes);
+    for (let offset = 0; offset <= code.byteLength - 8; offset += 4) {
+        const instruction = code.getUint32(offset, true);
+        if ((instruction & 0x9f000000) >>> 0 !== 0x90000000) {
+            continue;
+        }
 
-    const subtract = data.getUint16(offset + 2, true);
-    const value = load & 7;
-    if ((subtract & 0xfff8) !== (0x1e80 | (value << 3)) || data.getUint16(offset + 4, true) !== 0xbf18) {
-        return;
-    }
+        // ADRP forms the page address. A nearby ADD or LDR supplies the offset.
+        const immediate = ((instruction >>> 5) & 0x7ffff) * 4 + ((instruction >>> 29) & 3);
+        const pc = address + offset;
+        const page = pc - (pc % 4096) + ((immediate << 11) >> 11) * 4096;
+        const register = instruction & 31;
+        const end = Math.min(offset + 16, code.byteLength - 4);
+        for (let next = offset + 4; next <= end; next += 4) {
+            const partner = code.getUint32(next, true);
+            if (((partner >>> 5) & 31) !== register) {
+                continue;
+            }
 
-    // movne rResult, #1; b; movs rResult, #0
-    const zero = 0x2000 | ((subtract & 7) << 8);
-    if (
-        data.getUint16(offset + 6, true) !== (zero | 1) ||
-        data.getUint16(offset + 8, true) !== 0xe002 ||
-        data.getUint16(offset + 10, true) !== zero
-    ) {
-        return;
+            const displacement = (partner >>> 10) & 0xfff;
+            const opcode = (partner & 0xffc00000) >>> 0;
+            if (
+                (opcode === 0x91000000 && slots.has(page + displacement)) ||
+                (opcode === 0xf9400000 && slots.has(page + displacement * 8))
+            ) {
+                yield { start: pc, end: address + next + 4 };
+                break;
+            }
+        }
     }
-
-    return () => data.setUint16(offset + 6, zero, true);
 }
 
-function matchX64(data: DataView, offset: number): ApplyPatch | undefined {
-    // cmpb $2, 0x10(%base), including the SIB byte for rsp and r12.
-    if (data.getUint8(offset) !== 0x80) {
-        return;
-    }
-    const addressing = data.getUint8(offset + 1);
-    if ((addressing & 0xf8) !== 0x78) {
-        return;
-    }
-
-    let operand = offset + 2;
-    if (addressing === 0x7c) {
-        if (data.getUint8(operand) !== 0x24) {
-            return;
+function* x64References({ address, bytes }: Section, slots: Set<number>) {
+    const code = view(bytes);
+    for (let offset = 0; offset <= bytes.length - 7; offset++) {
+        const prefix = bytes[offset];
+        const opcode = bytes[offset + 1];
+        const modRM = bytes[offset + 2];
+        if ((prefix !== 0x48 && prefix !== 0x4c) || (opcode !== 0x8b && opcode !== 0x8d) || (modRM & 0xc7) !== 5) {
+            continue;
         }
-        operand++;
-    }
-    if (data.getUint16(operand, true) !== 0x0210) {
-        return;
-    }
 
-    const start = operand + 2;
-    const prefix = data.getUint8(start);
-    const hasRex = prefix === 0x40 || prefix === 0x41;
-    const opcode = start + Number(hasRex);
-    const destination = data.getUint8(opcode + 2);
-    if (data.getUint16(opcode, false) !== 0x0f95 || (destination & 0xf8) !== 0xc0) {
-        return;
-    }
-
-    // setne is followed by a jump over two fallback paths that zero its result.
-    const register = destination & 7;
-    const extended = prefix === 0x41;
-    // Without REX, byte registers 4–7 are the high bytes of registers 0–3.
-    const fullRegister = hasRex ? register : register & 3;
-    const xor = 0xc031 | (fullRegister << 8) | (fullRegister << 11);
-    const xorSize = extended ? 3 : 2;
-    const jump = opcode + 3;
-    const firstZero = jump + 2;
-    const secondJump = firstZero + xorSize;
-    const secondZero = secondJump + 2;
-
-    if (
-        secondZero + xorSize > data.byteLength ||
-        data.getUint8(jump) !== 0xeb ||
-        data.getUint8(jump + 1) !== 2 * xorSize + 2 ||
-        data.getUint8(secondJump) !== 0xeb
-    ) {
-        return;
-    }
-    for (const zero of [firstZero, secondZero]) {
-        if (extended && data.getUint8(zero) !== 0x45) {
-            return;
-        }
-        if (data.getUint16(zero + Number(extended), true) !== xor) {
-            return;
+        // RIP-relative MOV or LEA addresses are based on the next instruction.
+        const pc = address + offset;
+        if (slots.has(pc + 7 + code.getInt32(offset + 3, true))) {
+            yield { start: pc, end: pc + 7 };
         }
     }
+}
 
-    // Keep the SETNE prefix, write zero to its byte register, and pad with NOP.
-    return () => {
-        data.setUint8(opcode, 0xb0 | register);
-        data.setUint8(opcode + 1, 0);
-        data.setUint8(opcode + 2, 0x90);
+function unwindFunctionLookup(elf: Elf, code: Section) {
+    const table = elf.section(".eh_frame_hdr");
+    const entries = view(table.bytes);
+    const codeEnd = code.address + code.bytes.length;
+    const entrySize = 8;
+
+    // DWARF version 1 with a PC-relative frame pointer and data-relative signed table offsets.
+    if (entries.byteLength < 12 || entries.getUint32(0) !== 0x011b033b) {
+        throw new Error("Unsupported Phoenix host .eh_frame_hdr encoding.");
+    }
+    const count = entries.getUint32(8, true);
+    if (count > (entries.byteLength - 12) / entrySize) {
+        throw new Error("Truncated Phoenix host .eh_frame_hdr.");
+    }
+
+    const frame = elf.section(".eh_frame");
+    const frameData = view(frame.bytes);
+    function startAt(index: number) {
+        return table.address + entries.getInt32(12 + index * entrySize, true);
+    }
+
+    function endAt(index: number, start: number) {
+        const address = table.address + entries.getInt32(16 + index * entrySize, true);
+        const offset = address - frame.address;
+        if (offset < 0 || offset > frameData.byteLength - 16) {
+            throw new Error("Phoenix host function has no .eh_frame record.");
+        }
+        const size = frameData.getUint32(offset, true);
+        const initialLocation = address + 8 + frameData.getInt32(offset + 8, true);
+        const length = frameData.getInt32(offset + 12, true);
+        if (size < 12 || size > frameData.byteLength - offset - 4 || initialLocation !== start || length <= 0) {
+            throw new Error("Unsupported Phoenix host .eh_frame function record.");
+        }
+        return start + length;
+    }
+
+    return (reference: CodeRange, patchSize: number) => {
+        let low = 0;
+        let high = count;
+        while (low < high) {
+            const middle = Math.floor((low + high) / 2);
+            if (startAt(middle) <= reference.start) {
+                low = middle + 1;
+            } else {
+                high = middle;
+            }
+        }
+
+        const index = low - 1;
+        if (index < 0) {
+            throw new Error("Phoenix host experiment reference has no function boundary.");
+        }
+        const start = startAt(index);
+        const end = endAt(index, start);
+        if (start < code.address || end > codeEnd || reference.end > end || start + patchSize > end) {
+            throw new Error("Phoenix host experiment reference is outside a patchable function.");
+        }
+        return start - code.address;
     };
 }
 
 const patches = new Map([
-    ["arm64-v8a", { machine: 0xb7, is64Bit: true, alignment: 4, minimumSize: 28, match: matchArm64 }],
-    ["armeabi-v7a", { machine: 0x28, is64Bit: false, alignment: 2, minimumSize: 12, match: matchThumb }],
-    ["x86_64", { machine: 0x3e, is64Bit: true, alignment: 1, minimumSize: 15, match: matchX64 }]
+    [
+        "arm64-v8a",
+        {
+            machine: 0xb7,
+            is64Bit: true,
+            relativeType: 1027,
+            references: arm64References,
+            returnTrue: [0x20, 0x00, 0x80, 0x52, 0xc0, 0x03, 0x5f, 0xd6]
+        }
+    ],
+    [
+        "armeabi-v7a",
+        {
+            machine: 0x28,
+            is64Bit: false,
+            relativeType: undefined,
+            references: thumbReferences,
+            returnTrue: [0x01, 0x20, 0x70, 0x47]
+        }
+    ],
+    [
+        "x86_64",
+        {
+            machine: 0x3e,
+            is64Bit: true,
+            relativeType: 8,
+            references: x64References,
+            returnTrue: [0xb0, 0x01, 0xc3]
+        }
+    ]
 ]);
 
 export function patchPhoenixHost(bytes: Bytes, abi: string) {
@@ -135,26 +222,30 @@ export function patchPhoenixHost(bytes: Bytes, abi: string) {
     if (!patch) {
         throw new Error("Unsupported Phoenix host architecture: " + abi);
     }
-    const { machine, is64Bit, code } = readElfCode(bytes);
-    if (machine !== patch.machine || is64Bit !== patch.is64Bit) {
+
+    const elf = readElf(bytes);
+    if (elf.machine !== patch.machine || elf.is64Bit !== patch.is64Bit) {
         throw new Error("Phoenix host ELF architecture does not match " + abi + ".");
     }
 
-    let apply: ApplyPatch | undefined;
-    for (const section of code) {
-        for (let offset = 0; offset <= section.byteLength - patch.minimumSize; offset += patch.alignment) {
-            const match = patch.match(section, offset);
-            if (!match) {
-                continue;
-            }
-            if (apply) {
-                throw new Error("Multiple Phoenix host patch sites found for " + abi + ".");
-            }
-            apply = match;
+    const code = elf.section(".text", true);
+    // Bound packed relocations to one entry per four bytes of the host file.
+    const slots = experimentSlots(elf, patch.relativeType, Math.floor(bytes.byteLength / 4));
+    const findFunction = elf.is64Bit
+        ? unwindFunctionLookup(elf, code)
+        : thumbFunctionLookup(elf.section(".ARM.exidx"), code);
+    let evaluator: number | undefined;
+    for (const reference of patch.references(code, slots)) {
+        const offset = findFunction(reference, patch.returnTrue.length);
+        if (evaluator !== undefined && evaluator !== offset) {
+            throw new Error(`Multiple Phoenix host functions reference ${experiment} for ${abi}.`);
         }
+        evaluator = offset;
     }
-    if (!apply) {
-        throw new Error("No Phoenix host patch site found for " + abi + " in this build.");
+    if (evaluator === undefined) {
+        throw new Error(`No Phoenix host function references ${experiment} for ${abi}.`);
     }
-    apply();
+
+    // Rust returns Some(true) as 1 in the low byte of the return register.
+    code.bytes.set(patch.returnTrue, evaluator);
 }

@@ -2,6 +2,8 @@
 
 Build a single signed Discord alpha APK with Phoenix enabled. The default application ID is `com.discord.phoenix`, so it can be installed alongside Discord. Choose a different package name in the form or with the CLI.
 
+The native Phoenix host must retain named ELF sections so the patcher can locate the experiment evaluator. On ARM32, the patcher follows Thumb instructions from an unwind entry to a literal load and checks that its register still holds the experiment displacement at the PC-relative add. The build stops if it cannot verify a unique entry.
+
 ## Website
 
 Run `pnpm dev`. Run `pnpm build` and `pnpm preview` to try the production build locally, or `pnpm deploy` to build and deploy to Cloudflare Workers. The build generates Worker types from `wrangler.jsonc`. Run `pnpm generate-types` to refresh them separately. Serve the site over HTTPS or localhost so the browser can use Web Crypto.
