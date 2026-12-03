@@ -14,12 +14,16 @@ import DownloadForm from "../components/DownloadForm.svelte";
     <body>
         <main>
             <h1>Phoenix Patcher</h1>
-            <h2>Desktop</h2>
-            <p>Download the official Discord Phoenix development build for your computer.</p>
-            <DesktopDownload client:load />
-            <h2>Android</h2>
-            <p>Your browser builds and signs a Discord alpha APK that launches Phoenix.</p>
-            <DownloadForm client:load />
+            <section aria-labelledby="desktop">
+                <h2 id="desktop">Desktop</h2>
+                <p>Download the official Discord Phoenix development build for your computer.</p>
+                <DesktopDownload client:load />
+            </section>
+            <section aria-labelledby="android">
+                <h2 id="android">Android</h2>
+                <p>Your browser builds and signs a Discord alpha APK that launches Phoenix.</p>
+                <DownloadForm client:load />
+            </section>
         </main>
     </body>
 </html>
@@ -40,19 +44,35 @@ import DownloadForm from "../components/DownloadForm.svelte";
     }
 
     main {
-        max-width: 26rem;
+        display: grid;
+        gap: 1.5rem;
+        max-width: 31rem;
         margin: auto;
-        padding: clamp(1.25rem, 4vw, 2.5rem);
+    }
+
+    @media (min-width: 52rem) {
+        main {
+            max-width: 62rem;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            align-items: start;
+        }
+    }
+
+    section {
+        min-width: 0;
+        overflow-wrap: anywhere;
+        padding: clamp(1.25rem, 3vw, 2.5rem);
         border: 1px solid light-dark(#dddde6, #484853);
         border-radius: 1.25rem;
         background: var(--surface);
     }
 
     h2 {
-        margin: 2rem 0 0;
+        margin: 0;
     }
 
     h1 {
+        grid-column: 1 / -1;
         font-size: 1.8rem;
         line-height: 1.15;
         margin: 0;
