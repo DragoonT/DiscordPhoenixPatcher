@@ -35,13 +35,12 @@ function octalField(bytes: Uint8Array) {
     return parseInt(field, 8);
 }
 
-export async function desktopZip(
+export async function* desktopFiles(
     tar: Blob,
     platform: keyof typeof platforms,
     arch: keyof typeof architectures,
     onProgress?: (progress: Progress) => void
 ) {
-    const entries: Entry[] = [];
     const names = new Set<string>();
     const total = tar.size;
     let longName: string | undefined;
@@ -91,17 +90,30 @@ export async function desktopZip(
             onProgress?.({ status: `Patching ${name}`, completed: start, total });
             file = await patchExecutable(file, arch);
         }
+        const permissions = octalField(header.subarray(100, 108)) & 0o777;
+        yield { name, file, permissions, start };
+    }
+    if (!names.has(executable[platform])) {
+        throw new Error(`The archive is missing ${executable[platform]}.`);
+    }
+}
+
+export async function desktopZip(
+    tar: Blob,
+    platform: keyof typeof platforms,
+    arch: keyof typeof architectures,
+    onProgress?: (progress: Progress) => void
+) {
+    const entries: Entry[] = [];
+    const total = tar.size;
+    for await (const { name, file, permissions, start } of desktopFiles(tar, platform, arch, onProgress)) {
         const status = `Compressing ${name}`;
         onProgress?.({ status, completed: start, total });
-        const permissions = octalField(header.subarray(100, 108)) & 0o777;
         entries.push(
             await compressFile(name, file, 0o100000 | permissions, bytesRead => {
                 onProgress?.({ status, completed: start + bytesRead, total });
             })
         );
-    }
-    if (!names.has(executable[platform])) {
-        throw new Error(`The archive is missing ${executable[platform]}.`);
     }
     onProgress?.({ status: "Finalizing the ZIP…", completed: total, total });
     const { files, directory, end } = pack(entries);
