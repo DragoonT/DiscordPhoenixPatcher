@@ -61,6 +61,7 @@ export async function downloadDesktop(
     return {
         body: download.body,
         sha256: full.package_sha256,
+        size: full.package_size,
         filename: `discord-phoenix-${version}-${platform}-${arch}.zip`
     };
 }

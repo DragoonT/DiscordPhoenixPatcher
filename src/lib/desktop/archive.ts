@@ -1,6 +1,7 @@
 import { text } from "../apk/binary.ts";
 import { patchPhoenixHost } from "../apk/native.ts";
 import { compressFile, type Entry, pack } from "../apk/zip.ts";
+import type { Progress } from "../progress.ts";
 import type { architectures, platforms } from "./download.ts";
 
 const executable = {
@@ -38,10 +39,11 @@ export async function desktopZip(
     tar: Blob,
     platform: keyof typeof platforms,
     arch: keyof typeof architectures,
-    onFile?: (name: string) => void
+    onProgress?: (progress: Progress) => void
 ) {
     const entries: Entry[] = [];
     const names = new Set<string>();
+    const total = tar.size;
     let longName: string | undefined;
     let offset = 0;
     while (true) {
@@ -86,15 +88,22 @@ export async function desktopZip(
         }
         names.add(name);
         if (name === executable[platform]) {
+            onProgress?.({ status: `Patching ${name}`, completed: start, total });
             file = await patchExecutable(file, arch);
         }
-        onFile?.(name);
+        const status = `Compressing ${name}`;
+        onProgress?.({ status, completed: start, total });
         const permissions = octalField(header.subarray(100, 108)) & 0o777;
-        entries.push(await compressFile(name, file, 0o100000 | permissions));
+        entries.push(
+            await compressFile(name, file, 0o100000 | permissions, bytesRead => {
+                onProgress?.({ status, completed: start + bytesRead, total });
+            })
+        );
     }
     if (!names.has(executable[platform])) {
         throw new Error(`The archive is missing ${executable[platform]}.`);
     }
+    onProgress?.({ status: "Finalizing the ZIP…", completed: total, total });
     const { files, directory, end } = pack(entries);
     return new Blob([files, directory, end], { type: "application/zip" });
 }

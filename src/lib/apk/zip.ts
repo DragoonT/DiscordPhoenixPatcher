@@ -77,12 +77,20 @@ function updateCrc(crc: number, bytes: Uint8Array) {
     return crc;
 }
 
-export async function compressFile(name: string, file: Blob, unixMode: number): Promise<Entry> {
+export async function compressFile(
+    name: string,
+    file: Blob,
+    unixMode: number,
+    onProgress?: (bytesRead: number) => void
+): Promise<Entry> {
     let crc = 0xffffffff;
+    let bytesRead = 0;
     const checksummed = file.stream().pipeThrough(
         new TransformStream<Bytes, Bytes>({
             transform(chunk, controller) {
                 crc = updateCrc(crc, chunk);
+                bytesRead += chunk.length;
+                onProgress?.(bytesRead);
                 controller.enqueue(chunk);
             }
         })

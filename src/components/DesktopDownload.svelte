@@ -32,12 +32,8 @@
         try {
             worker = new Worker(new URL("../lib/desktop/build.worker.ts", import.meta.url), { type: "module" });
             worker.onmessage = ({ data }: MessageEvent<DesktopMessage>) => {
-                if ("patching" in data) {
-                    status = "Patching the desktop app…";
-                    return;
-                }
-                if ("file" in data) {
-                    status = `Packaging ${data.file}`;
+                if ("status" in data) {
+                    status = data.status;
                     return;
                 }
                 finish();
