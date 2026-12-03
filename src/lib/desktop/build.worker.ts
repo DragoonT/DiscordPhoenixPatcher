@@ -6,7 +6,11 @@ export interface DesktopRequest {
     arch: keyof typeof architectures;
 }
 
-export type DesktopMessage = { file: string } | { error: string } | { zip: Blob; filename: string };
+export type DesktopMessage =
+    | { patching: true }
+    | { file: string }
+    | { error: string }
+    | { zip: Blob; filename: string };
 
 self.onmessage = async ({ data }: MessageEvent<DesktopRequest>) => {
     try {
@@ -20,7 +24,8 @@ self.onmessage = async ({ data }: MessageEvent<DesktopRequest>) => {
             throw new Error("Missing desktop download filename.");
         }
         const tar = await response.blob();
-        const zip = await desktopZip(tar, data.platform, file => {
+        self.postMessage({ patching: true } satisfies DesktopMessage);
+        const zip = await desktopZip(tar, data.platform, data.arch, file => {
             self.postMessage({ file } satisfies DesktopMessage);
         });
         self.postMessage({ zip, filename } satisfies DesktopMessage);

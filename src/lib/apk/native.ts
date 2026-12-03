@@ -279,4 +279,8 @@ export function patchPhoenixHost(bytes: Bytes, abi: string) {
 
     // Rust returns Some(true) as 1 in the low byte of the return register.
     code.bytes.set(patch.returnTrue, evaluator);
+    return {
+        offset: code.bytes.byteOffset - bytes.byteOffset + evaluator,
+        length: patch.returnTrue.length
+    };
 }

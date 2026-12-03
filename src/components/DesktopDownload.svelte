@@ -32,6 +32,10 @@
         try {
             worker = new Worker(new URL("../lib/desktop/build.worker.ts", import.meta.url), { type: "module" });
             worker.onmessage = ({ data }: MessageEvent<DesktopMessage>) => {
+                if ("patching" in data) {
+                    status = "Patching the desktop app…";
+                    return;
+                }
                 if ("file" in data) {
                     status = `Packaging ${data.file}`;
                     return;
@@ -79,7 +83,10 @@
             {/each}
         </select>
     </label>
-    <button type="submit" disabled={!!status}>Download desktop ZIP</button>
+    <button type="submit" disabled={!!status}>Build patched desktop ZIP</button>
+    {#if platform === "osx"}
+        <small>Patching invalidates Discord's code signature. macOS may refuse to run the modified app.</small>
+    {/if}
     {#if status}
         <small role="status">{status}</small>
     {/if}

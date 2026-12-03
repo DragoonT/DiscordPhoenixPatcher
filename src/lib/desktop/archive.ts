@@ -1,12 +1,25 @@
 import { text } from "../apk/binary.ts";
+import { patchPhoenixHost } from "../apk/native.ts";
 import { compressFile, type Entry, pack } from "../apk/zip.ts";
-import type { platforms } from "./download.ts";
+import type { architectures, platforms } from "./download.ts";
 
 const executable = {
     linux: "bin/discord-phoenix",
     osx: "Discord Phoenix.app/Contents/MacOS/Discord",
     win: "Discord.exe"
 };
+
+const hostAbi = {
+    x64: "x86_64",
+    arm64: "arm64-v8a"
+};
+
+async function patchExecutable(file: Blob, arch: keyof typeof architectures) {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const { offset, length } = patchPhoenixHost(bytes, hostAbi[arch]);
+    const end = offset + length;
+    return new Blob([file.slice(0, offset), bytes.subarray(offset, end), file.slice(end)]);
+}
 
 function stringField(bytes: Uint8Array) {
     const end = bytes.indexOf(0);
@@ -21,7 +34,12 @@ function octalField(bytes: Uint8Array) {
     return parseInt(field, 8);
 }
 
-export async function desktopZip(tar: Blob, platform: keyof typeof platforms, onFile?: (name: string) => void) {
+export async function desktopZip(
+    tar: Blob,
+    platform: keyof typeof platforms,
+    arch: keyof typeof architectures,
+    onFile?: (name: string) => void
+) {
     const entries: Entry[] = [];
     const names = new Set<string>();
     let longName: string | undefined;
@@ -46,7 +64,7 @@ export async function desktopZip(tar: Blob, platform: keyof typeof platforms, on
         if (offset > tar.size) {
             throw new Error("Incomplete file in desktop tar archive.");
         }
-        const file = tar.slice(start, start + size);
+        let file = tar.slice(start, start + size);
         const type = header[156];
         if (type === 0x4c) {
             // Discord uses GNU long-name records for paths inside the macOS bundle.
@@ -67,6 +85,9 @@ export async function desktopZip(tar: Blob, platform: keyof typeof platforms, on
             throw new Error(`Invalid or duplicate desktop file: ${name}`);
         }
         names.add(name);
+        if (name === executable[platform]) {
+            file = await patchExecutable(file, arch);
+        }
         onFile?.(name);
         const permissions = octalField(header.subarray(100, 108)) & 0o777;
         entries.push(await compressFile(name, file, 0o100000 | permissions));
