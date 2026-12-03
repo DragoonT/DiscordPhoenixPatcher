@@ -1,6 +1,6 @@
 import { type Bytes, text } from "../apk/binary.ts";
 import { patchPhoenixHost } from "../apk/native.ts";
-import { compressFile, type Entry, pack } from "../apk/zip.ts";
+import { compressFile, type Entry, pack, storeFile } from "../apk/zip.ts";
 import type { Progress } from "../progress.ts";
 import type { architectures, platforms } from "./download.ts";
 
@@ -16,15 +16,20 @@ const hostAbi = {
 };
 
 function readTar(reader: ReadableStreamDefaultReader<Bytes>) {
-    let remaining: Bytes = new Uint8Array(0);
+    let remaining: Bytes | undefined;
 
     async function readChunk(size: number) {
-        while (!remaining.length) {
+        while (!remaining?.length) {
             const { done, value } = await reader.read();
             if (done) {
                 throw new Error("Incomplete desktop tar archive.");
             }
             remaining = value;
+        }
+        if (remaining.length <= size) {
+            const chunk = remaining;
+            remaining = undefined;
+            return chunk;
         }
         const chunk = remaining.subarray(0, size);
         remaining = remaining.subarray(chunk.length);
@@ -175,15 +180,26 @@ export async function desktopZip(
     tar: Blob | ReadableStream<Bytes>,
     platform: keyof typeof platforms,
     arch: keyof typeof architectures,
-    onProgress?: (progress: Progress) => void
+    {
+        compress = true,
+        onProgress
+    }: {
+        compress?: boolean;
+        onProgress?: (progress: Progress) => void;
+    } = {}
 ) {
     const entries: Entry[] = [];
     const total = tar instanceof Blob ? tar.size : 0;
     for await (const { name, file, permissions, start } of desktopFiles(tar, platform, arch, onProgress)) {
-        const status = `Compressing ${name}`;
+        const status = compress ? `Compressing ${name}` : `Adding ${name} to the ZIP`;
         onProgress?.({ status, completed: start, total });
+        const unixMode = 0o100000 | permissions;
+        if (!compress) {
+            entries.push(await storeFile(name, file, unixMode));
+            continue;
+        }
         entries.push(
-            await compressFile(name, file, 0o100000 | permissions, bytesRead => {
+            await compressFile(name, file, unixMode, bytesRead => {
                 onProgress?.({ status, completed: start + bytesRead, total });
             })
         );

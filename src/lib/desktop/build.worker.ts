@@ -22,10 +22,9 @@ self.onmessage = async ({ data }: MessageEvent<DesktopRequest>) => {
         if (!response.body) {
             throw new Error("Missing desktop download body.");
         }
-        let lastStatus = "";
-        const zip = await desktopZip(response.body, data.platform, data.arch, ({ status }) => {
-            if (status !== lastStatus) {
-                lastStatus = status;
+        const zip = await desktopZip(response.body, data.platform, data.arch, {
+            compress: false,
+            onProgress: ({ status }) => {
                 self.postMessage({ status } satisfies DesktopMessage);
             }
         });

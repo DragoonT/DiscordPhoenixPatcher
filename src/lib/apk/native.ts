@@ -111,18 +111,22 @@ function* arm64References({ address, bytes }: Section, slots: Set<number>) {
 
 function* x64References({ address, bytes }: Section, slots: Set<number>) {
     const code = view(bytes);
-    for (let offset = 0; offset <= bytes.length - 7; offset++) {
-        const prefix = bytes[offset];
-        const opcode = bytes[offset + 1];
-        const modRM = bytes[offset + 2];
-        if ((prefix !== 0x48 && prefix !== 0x4c) || (opcode !== 0x8b && opcode !== 0x8d) || (modRM & 0xc7) !== 5) {
-            continue;
-        }
+    for (const opcode of [0x8b, 0x8d]) {
+        for (
+            let index = bytes.indexOf(opcode, 1);
+            index >= 0 && index <= bytes.length - 6;
+            index = bytes.indexOf(opcode, index + 1)
+        ) {
+            const prefix = bytes[index - 1];
+            if ((prefix !== 0x48 && prefix !== 0x4c) || (bytes[index + 1] & 0xc7) !== 5) {
+                continue;
+            }
 
-        // RIP-relative MOV or LEA addresses are based on the next instruction.
-        const pc = address + offset;
-        if (slots.has(pc + 7 + code.getInt32(offset + 3, true))) {
-            yield { start: pc, end: pc + 7 };
+            // RIP-relative MOV or LEA addresses are based on the next instruction.
+            const pc = address + index - 1;
+            if (slots.has(pc + 7 + code.getInt32(index + 2, true))) {
+                yield { start: pc, end: pc + 7 };
+            }
         }
     }
 }

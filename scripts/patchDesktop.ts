@@ -111,7 +111,7 @@ Use --output FILE.zip to write a ZIP and replace any existing file at that path.
         try {
             if (zip) {
                 progress.message("Patching and compressing the app…");
-                const archive = await desktopZip(tar, platform, arch, progress.update);
+                const archive = await desktopZip(tar, platform, arch, { onProgress: progress.update });
                 const writeStatus = "Writing the ZIP";
                 progress.message(writeStatus);
                 const staging = join(stagingDirectory, "output.zip");

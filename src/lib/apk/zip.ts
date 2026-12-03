@@ -70,11 +70,51 @@ const crcTable = Uint32Array.from({ length: 256 }, (_, index) => {
     return value;
 });
 
-function updateCrc(crc: number, bytes: Uint8Array) {
-    for (const byte of bytes) {
-        crc = (crc >>> 8) ^ crcTable[(crc ^ byte) & 255];
+const crcTables = [crcTable];
+for (let index = 1; index < 4; index++) {
+    crcTables.push(crcTables[index - 1].map(value => (value >>> 8) ^ crcTable[value & 255]));
+}
+const [, crcTable1, crcTable2, crcTable3] = crcTables;
+
+function updateCrc(crc: number, bytes: Bytes) {
+    const data = view(bytes);
+    let offset = 0;
+    for (; offset <= bytes.length - 4; offset += 4) {
+        const word = crc ^ data.getUint32(offset, true);
+        crc =
+            crcTable3[word & 255] ^
+            crcTable2[(word >>> 8) & 255] ^
+            crcTable1[(word >>> 16) & 255] ^
+            crcTable[word >>> 24];
+    }
+    for (; offset < bytes.length; offset++) {
+        crc = (crc >>> 8) ^ crcTable[(crc ^ bytes[offset]) & 255];
     }
     return crc;
+}
+
+export async function storeFile(name: string, file: ReadableStream<Bytes>, unixMode: number): Promise<Entry> {
+    const parts: Blob[] = [];
+    let chunks: Bytes[] = [];
+    let buffered = 0;
+    let crc = 0xffffffff;
+
+    for await (const chunk of file) {
+        crc = updateCrc(crc, chunk);
+        chunks.push(chunk);
+        buffered += chunk.length;
+        if (buffered >= 4 * 1024 * 1024) {
+            // Move batches into Blob storage instead of holding a whole file's chunks on the JS heap.
+            parts.push(new Blob(chunks));
+            chunks = [];
+            buffered = 0;
+        }
+    }
+    if (chunks.length) {
+        parts.push(new Blob(chunks));
+    }
+    const body = new Blob(parts);
+    return { name, method: 0, crc: (crc ^ 0xffffffff) >>> 0, size: body.size, body, unixMode };
 }
 
 export async function compressFile(
