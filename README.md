@@ -12,8 +12,8 @@ Use Node.js 24 or newer.
 
 - Go to https://updates.discord.com/distributions/phoenix/manifests/latest?channel=development&platform=linux&arch=x64
 - Change platform and arch in the link to yours.
-- Download the `full.distro`
-- It's a `.tar.br`. Extract it
+- Download the `full.distro`, which is a brotli'd tarball
+- Run `brotli -d full.distro -o full.tar` then `tar -xvf full.tar` to extract it. Or 7zip can probably do it too
 - Put the bin/discord-phoenix in this directory
 - Run `node scripts/patchDesktop.ts` to patch in-place
 - Replace the actual binary with the patched one
