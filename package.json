@@ -7,6 +7,7 @@
         "dev": "astro dev",
         "build": "pnpm generate-types && astro build",
         "preview": "wrangler dev",
+        "download-desktop": "node scripts/downloadDesktop.ts",
         "patch-apk": "node scripts/patch.ts",
         "deploy": "pnpm build && wrangler deploy",
         "generate-types": "wrangler types",

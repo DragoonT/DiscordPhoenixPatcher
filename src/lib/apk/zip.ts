@@ -6,6 +6,7 @@ export interface Entry {
     crc: number;
     size: number;
     body: Blob;
+    unixMode?: number;
 }
 
 export async function readZip(file: Blob): Promise<Entry[]> {
@@ -69,12 +70,30 @@ const crcTable = Uint32Array.from({ length: 256 }, (_, index) => {
     return value;
 });
 
-export async function replaceEntry(entry: Entry, bytes: Bytes, compress: boolean) {
-    let crc = 0xffffffff;
+function updateCrc(crc: number, bytes: Uint8Array) {
     for (const byte of bytes) {
         crc = (crc >>> 8) ^ crcTable[(crc ^ byte) & 255];
     }
-    entry.crc = (crc ^ 0xffffffff) >>> 0;
+    return crc;
+}
+
+export async function compressFile(name: string, file: Blob, unixMode: number): Promise<Entry> {
+    let crc = 0xffffffff;
+    const checksummed = file.stream().pipeThrough(
+        new TransformStream<Bytes, Bytes>({
+            transform(chunk, controller) {
+                crc = updateCrc(crc, chunk);
+                controller.enqueue(chunk);
+            }
+        })
+    );
+    const compressed = checksummed.pipeThrough(new CompressionStream("deflate-raw"));
+    const body = await new Response(compressed).blob();
+    return { name, method: 8, crc: (crc ^ 0xffffffff) >>> 0, size: file.size, body, unixMode };
+}
+
+export async function replaceEntry(entry: Entry, bytes: Bytes, compress: boolean) {
+    entry.crc = (updateCrc(0xffffffff, bytes) ^ 0xffffffff) >>> 0;
     entry.size = bytes.length;
     entry.method = compress ? 8 : 0;
     entry.body = new Blob([bytes]);
@@ -104,7 +123,10 @@ export function pack(entries: Entry[]) {
         const record = new Uint8Array(46);
         const info = view(record);
         info.setUint32(0, 0x02014b50, true);
-        info.setUint16(4, 20, true);
+        info.setUint16(4, entry.unixMode === undefined ? 20 : 0x0314, true);
+        if (entry.unixMode !== undefined) {
+            info.setUint32(38, entry.unixMode << 16, true);
+        }
         record.set(local.subarray(4, 28), 6);
         info.setUint32(42, offset, true);
         central.push(concat(record, name));
@@ -128,6 +150,13 @@ export function pack(entries: Entry[]) {
         offset += prefix.length + entry.body.size;
     }
     const directory = new Blob(central);
+    if (
+        entries.length >= 0xffff ||
+        offset + directory.size >= 0xffffffff ||
+        entries.some(entry => entry.size >= 0xffffffff)
+    ) {
+        throw new Error("Archive exceeds the ZIP32 size limit.");
+    }
     const end = new Uint8Array(22);
     const data = view(end);
     data.setUint32(0, 0x06054b50, true);
