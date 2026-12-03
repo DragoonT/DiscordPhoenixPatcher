@@ -63,22 +63,24 @@
 </script>
 
 <form onsubmit={submit}>
-    <label>
-        Operating system
-        <select bind:value={platform} disabled={!!status}>
-            {#each Object.entries(platforms) as [value, label]}
-                <option {value}>{label}</option>
-            {/each}
-        </select>
-    </label>
-    <label>
-        Architecture
-        <select bind:value={arch} disabled={!!status}>
-            {#each Object.entries(architectures) as [value, label]}
-                <option {value}>{label}</option>
-            {/each}
-        </select>
-    </label>
+    <div class="form-fields">
+        <label>
+            Operating system
+            <select bind:value={platform} disabled={!!status}>
+                {#each Object.entries(platforms) as [value, label]}
+                    <option {value}>{label}</option>
+                {/each}
+            </select>
+        </label>
+        <label>
+            Architecture
+            <select bind:value={arch} disabled={!!status}>
+                {#each Object.entries(architectures) as [value, label]}
+                    <option {value}>{label}</option>
+                {/each}
+            </select>
+        </label>
+    </div>
     <button type="submit" disabled={!!status}>Build patched desktop ZIP</button>
     {#if platform === "osx"}
         <small>Patching invalidates Discord's code signature. macOS may refuse to run the modified app.</small>

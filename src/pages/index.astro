@@ -12,22 +12,31 @@ import DownloadForm from "../components/DownloadForm.svelte";
         <title>Discord Phoenix Patcher</title>
     </head>
     <body>
-        <main>
+        <header>
             <h1>Discord Phoenix Patcher</h1>
-            <section aria-labelledby="desktop">
-                <h2 id="desktop">Desktop</h2>
-                <p>Downloads Phoenix from Discord's server, and patches it</p>
+            <a href="https://github.com/Vendicated/DiscordPhoenixPatcher">Source code</a>
+        </header>
+        <main>
+            <fieldset class="platform-picker">
+                <legend class="visually-hidden">Download platform</legend>
+                <input class="visually-hidden" type="radio" name="platform" id="desktop" checked />
+                <label for="desktop" id="desktop-label">
+                    Desktop
+                </label>
+                <input class="visually-hidden" type="radio" name="platform" id="android" />
+                <label for="android" id="android-label">
+                    Android
+                </label>
+            </fieldset>
+            <section id="desktop-panel" aria-labelledby="desktop-label">
+                <p>Download and patch Phoenix from Discord's server.</p>
                 <DesktopDownload client:load />
             </section>
-            <section aria-labelledby="android">
-                <h2 id="android">Android</h2>
-                <p>Downloads the latest Discord Alpha apk from the Google Play Store, and patches it</p>
+            <section id="android-panel" aria-labelledby="android-label">
+                <p>Download and patch the latest Discord Alpha APK from the Google Play Store.</p>
                 <DownloadForm client:load />
             </section>
         </main>
-        <footer>
-            <a href="https://github.com/Vendicated/DiscordPhoenixPatcher">Source code</a>
-        </footer>
     </body>
 </html>
 
@@ -36,78 +45,140 @@ import DownloadForm from "../components/DownloadForm.svelte";
         color-scheme: light dark;
         --surface: light-dark(white, #24242d);
         --accent: light-dark(#494fa5, #b5baff);
+        --accent-text: light-dark(white, #202348);
+        --border: light-dark(#dddde6, #484853);
+        --muted: light-dark(#545460, #c5c5d0);
     }
 
     body {
         font-family: Roboto, system-ui, sans-serif;
         color: light-dark(#232331, #f2f2f6);
         margin: 0;
-        padding: clamp(1rem, 8vw, 6rem) 1rem;
+        padding: clamp(1.25rem, 6vw, 4rem) 1rem;
         background: light-dark(#f4f4f8, #18181e);
     }
 
+    header,
     main {
-        display: grid;
-        gap: 1.5rem;
-        max-width: 31rem;
-        margin: auto;
+        box-sizing: border-box;
+        max-width: 38rem;
+        margin-inline: auto;
     }
 
-    @media (min-width: 52rem) {
-        main {
-            max-width: 62rem;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            align-items: start;
-        }
-    }
-
-    section {
-        min-width: 0;
-        overflow-wrap: anywhere;
-        padding: clamp(1.25rem, 3vw, 2.5rem);
-        border: 1px solid light-dark(#dddde6, #484853);
-        border-radius: 1.25rem;
-        background: var(--surface);
-    }
-
-    h2 {
-        margin: 0;
+    header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem 1rem;
+        margin-bottom: 1.25rem;
     }
 
     h1 {
-        grid-column: 1 / -1;
-        font-size: 1.8rem;
-        line-height: 1.15;
+        font-size: clamp(1.5rem, 4vw, 1.8rem);
+        line-height: 1.2;
         margin: 0;
     }
 
-    p {
-        margin: 0.75rem 0 2rem;
-        line-height: 1.5;
-        color: light-dark(#545460, #c5c5d0);
-    }
-
-    footer {
-        margin-top: 1.5rem;
-        text-align: center;
-    }
-
-    footer a {
+    header a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 2.5rem;
+        padding-inline: 0.75rem;
+        border: 1px solid var(--border);
+        border-radius: 0.5rem;
+        background: var(--surface);
         color: var(--accent);
+        font-size: 0.875rem;
+        font-weight: 600;
+        text-underline-offset: 0.2em;
+    }
+
+    main {
+        overflow-wrap: anywhere;
+        padding: clamp(1rem, 4vw, 2rem);
+        border: 1px solid var(--border);
+        border-radius: 0.875rem;
+        background: var(--surface);
+    }
+
+    .platform-picker {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.25rem;
+        min-inline-size: 0;
+        margin: 0 0 1.25rem;
+        padding: 0.25rem;
+        border: 1px solid var(--border);
+        border-radius: 0.625rem;
+        background: light-dark(#f4f4f8, #18181e);
+    }
+
+    .visually-hidden {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        min-height: 0;
+        overflow: hidden;
+        clip-path: inset(50%);
+        margin: 0;
+        padding: 0;
+        border: 0;
+    }
+
+    .platform-picker label {
+        display: grid;
+        place-items: center;
+        min-height: 2.5rem;
+        padding: 0.125rem 0.25rem;
+        border: 1px solid transparent;
+        border-radius: 0.4rem;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+    .platform-picker input:checked + label {
+        border-color: var(--accent);
+        background: var(--accent);
+        color: var(--accent-text);
+    }
+
+    .platform-picker input:focus-visible + label {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+    }
+
+    main:has(#desktop:checked) #android-panel,
+    main:has(#android:checked) #desktop-panel {
+        display: none;
+    }
+
+    p {
+        margin: 0 0 1.25rem;
+        line-height: 1.5;
+        color: var(--muted);
     }
 </style>
 
 <style is:global>
     form,
-    label {
+    form label,
+    .form-fields {
         display: grid;
     }
 
-    form {
-        gap: 1.25rem;
+    form,
+    .form-fields {
+        gap: 1rem;
     }
 
-    label {
+    @media (min-width: 36rem) {
+        .form-fields {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+
+    form label {
         gap: 0.45rem;
         font-weight: 600;
     }
@@ -131,12 +202,17 @@ import DownloadForm from "../components/DownloadForm.svelte";
     }
 
     button {
-        margin-top: 0.5rem;
-        color: light-dark(white, #202348);
+        color: var(--accent-text);
         background: var(--accent);
         border: 0;
-        border-radius: 1.5rem;
+        border-radius: 0.5rem;
+        padding-inline: 0.75rem;
         font-weight: 600;
         cursor: pointer;
+    }
+
+    button:disabled {
+        opacity: 0.65;
+        cursor: default;
     }
 </style>
