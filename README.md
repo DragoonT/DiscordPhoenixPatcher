@@ -12,8 +12,7 @@ You can use the live instance at https://discord-phoenix-patcher.vendicated.work
 
 Run with `pnpm dev`. Under **Desktop**, select an operating system and architecture to build a patched Discord Phoenix ZIP. Under **Android**, build and sign an APK.
 
-The website signs Android APKs with a shared key, so updates work across browsers and after clearing browser data. Since the patcher runs locally, this means everyone has
-access to the shared key. For improved security
+The website signs Android APKs with a shared key by default, so updates work across browsers and after clearing site data. The shared key is less secure because anyone can use it to sign an APK that Android could accept as an update. To use a key that stays in your browser, select **Generate local signing key** in the Android section. If you lose that key or switch signing keys, uninstall and reinstall the app before using the same package name again.
 
 ## Node CLI
 
