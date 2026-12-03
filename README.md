@@ -10,6 +10,8 @@ Use Node.js 24 or newer.
 
 ### Desktop
 
+This is Linux only rn
+
 - Go to https://updates.discord.com/distributions/phoenix/manifests/latest?channel=development&platform=linux&arch=x64
 - Change platform and arch in the link to yours.
 - Download the `full.distro`, which is a brotli'd tarball
