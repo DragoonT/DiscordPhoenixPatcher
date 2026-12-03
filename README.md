@@ -1,6 +1,14 @@
-# Phoenix Patcher
+# [Phoenix Patcher](https://discord-phoenix-patcher.vendicated.workers.dev/)
+
+A web tool to get a working Discord Phoenix build for both desktop and Android platforms.
+
+It downloads the build from Discord's server, then applies a patch to remove the account access gate.
+
+Unlike alternatives, this doesn't include any mods. The Phoenix build is otherwise identical to the official Discord release.
 
 ## Website
+
+You can use the live instance at https://discord-phoenix-patcher.vendicated.workers.dev/
 
 Run with `pnpm dev`. Under **Desktop**, select an operating system and architecture to build a patched Discord Phoenix ZIP. Under **Android**, build and sign an APK.
 
@@ -31,8 +39,7 @@ Patching invalidates Discord's code signature on macOS, and macOS may refuse to 
 ### Android
 
 ```sh
-node scripts/patch.ts --architecture arm64_v8a --density xxhdpi --language en \
-    --package com.example.phoenix --output phoenix.apk
+node scripts/patch.ts --architecture arm64_v8a --density xxhdpi --language en --package com.example.phoenix --output phoenix.apk
 ```
 
 To use APKs already on disk, add `--input DIRECTORY`. The directory must contain `base.apk` and the three selected `config.*.apk` files. Run `pnpm patch-apk --help` for all options.
