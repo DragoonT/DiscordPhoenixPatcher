@@ -26,13 +26,13 @@ Run `pnpm patch-desktop` for the current computer, or select a target explicitly
 pnpm patch-desktop --platform linux --architecture x64 --output phoenix
 ```
 
-Supported platforms are `linux`, `osx` and `win`, each with `x64` and `arm64` builds. The CLI verifies the full package against the SHA-256 in Discord's manifest and saves the patched app to a new directory. The default name includes the version, platform and architecture, for example `discord-phoenix-2.0.1-linux-x64`.
+Supported platforms are `linux`, `osx` and `win`, each with `x64` and `arm64` builds. The CLI verifies the full package against the SHA-256 in Discord's manifest and saves the patched app to a new directory. The default name includes the version, platform and architecture, for example `discord-phoenix-2.0.2-linux-x64`.
 
 | Platform | App inside the output directory |
 | -------- | ------------------------------- |
-| Linux    | `bin/discord-phoenix`           |
-| macOS    | `Discord Phoenix.app`           |
-| Windows  | `Discord.exe`                   |
+| Linux    | `bin/DiscordDevelopment`        |
+| macOS    | `Discord Development.app`       |
+| Windows  | `DiscordDevelopment.exe`        |
 
 Use `--output phoenix.zip` to create a ZIP and replace any existing file at that path. Extract the entire ZIP into an empty directory and keep the files together.
 

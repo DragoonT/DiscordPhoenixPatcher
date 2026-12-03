@@ -4,10 +4,10 @@ import { compressFile, type Entry, pack, storeFile } from "../apk/zip.ts";
 import type { Progress } from "../progress.ts";
 import type { architectures, platforms } from "./download.ts";
 
-const executable = {
-    linux: "bin/discord-phoenix",
-    osx: "Discord Phoenix.app/Contents/MacOS/Discord",
-    win: "Discord.exe"
+const executables = {
+    linux: ["bin/DiscordDevelopment", "bin/discord-phoenix"],
+    osx: ["Discord Development.app/Contents/MacOS/Discord Development", "Discord Phoenix.app/Contents/MacOS/Discord"],
+    win: ["DiscordDevelopment.exe", "Discord.exe"]
 };
 
 const hostAbi = {
@@ -94,6 +94,7 @@ export async function* desktopFiles(
     arch: keyof typeof architectures,
     onProgress?: (progress: Progress) => void
 ) {
+    const executablePaths = executables[platform];
     const names = new Set<string>();
     const total = tar instanceof Blob ? tar.size : 0;
     const reader = (tar instanceof Blob ? tar.stream() : tar).getReader();
@@ -140,7 +141,7 @@ export async function* desktopFiles(
             names.add(name);
 
             let file: ReadableStream<Bytes>;
-            if (name === executable[platform]) {
+            if (executablePaths.includes(name)) {
                 onProgress?.({ status: `Patching ${name}`, completed: start, total });
                 const bytes = await input.readBytes(size);
                 patchPhoenixHost(bytes, hostAbi[arch]);
@@ -162,8 +163,8 @@ export async function* desktopFiles(
             yield { name, file, permissions, start };
             await input.skip(padding);
         }
-        if (!names.has(executable[platform])) {
-            throw new Error(`The archive is missing ${executable[platform]}.`);
+        if (!executablePaths.some(path => names.has(path))) {
+            throw new Error(`The archive is missing ${executablePaths.join(" or ")}.`);
         }
         // Consume any trailing tar padding so a failed download still rejects the build.
         let trailing = await reader.read();
