@@ -15,23 +15,10 @@ import {
     isPlatform,
     type platforms
 } from "../src/lib/desktop/download.ts";
-import { createProgressDisplay } from "./desktopProgress.ts";
+import { writeArchive } from "./archiveOutput.ts";
+import { createProgressDisplay, trackBytes } from "./progress.ts";
 
 const progress = createProgressDisplay();
-
-function trackBytes(onProgress: (completed: number) => void, onChunk?: (chunk: Uint8Array) => void) {
-    let completed = 0;
-    onProgress(completed);
-
-    return new TransformStream<Uint8Array, Uint8Array>({
-        transform(chunk, controller) {
-            onChunk?.(chunk);
-            completed += chunk.length;
-            onProgress(completed);
-            controller.enqueue(chunk);
-        }
-    });
-}
 
 async function extractDesktop(
     tar: Blob,
@@ -107,31 +94,22 @@ Use --output FILE.zip to write a ZIP and replace any existing file at that path.
         }
 
         const tar = await openAsBlob(tarPath);
-        const stagingDirectory = await mkdtemp(join(dirname(destination), ".discord-phoenix-"));
-        try {
-            if (zip) {
-                progress.message("Patching and compressing the app…");
-                const archive = await desktopZip(tar, platform, arch, { onProgress: progress.update });
-                const writeStatus = "Writing the ZIP";
-                progress.message(writeStatus);
-                const staging = join(stagingDirectory, "output.zip");
-                const stream = archive
-                    .stream()
-                    .pipeThrough(
-                        trackBytes(completed =>
-                            progress.update({ status: writeStatus, completed, total: archive.size })
-                        )
-                    );
-                await pipeline(stream, createWriteStream(staging));
-                await rename(staging, destination);
-            } else {
-                progress.message("Patching and extracting the app…");
+        if (zip) {
+            progress.message("Patching and compressing the app…");
+            const archive = await desktopZip(tar, platform, arch, { onProgress: progress.update });
+            const writeStatus = "Writing the ZIP";
+            progress.message(writeStatus);
+            await writeArchive(archive, destination, writeStatus, progress.update);
+        } else {
+            progress.message("Patching and extracting the app…");
+            const stagingDirectory = await mkdtemp(join(dirname(destination), ".discord-phoenix-"));
+            try {
                 const staging = join(stagingDirectory, "app");
                 await extractDesktop(tar, platform, arch, staging);
                 await rename(staging, destination);
+            } finally {
+                await rm(stagingDirectory, { recursive: true, force: true });
             }
-        } finally {
-            await rm(stagingDirectory, { recursive: true, force: true });
         }
         progress.update({ status: "Desktop patch complete", completed: 1, total: 1 });
         progress.finish();

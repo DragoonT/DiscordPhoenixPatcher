@@ -2,6 +2,20 @@ import { stripVTControlCharacters } from "node:util";
 
 import type { Progress } from "../src/lib/progress.ts";
 
+export function trackBytes(onProgress: (completed: number) => void, onChunk?: (chunk: Uint8Array) => void) {
+    let completed = 0;
+    onProgress(completed);
+
+    return new TransformStream<Uint8Array, Uint8Array>({
+        transform(chunk, controller) {
+            onChunk?.(chunk);
+            completed += chunk.length;
+            onProgress(completed);
+            controller.enqueue(chunk);
+        }
+    });
+}
+
 export function createProgressDisplay() {
     const output = process.stderr;
     const interactive = output.isTTY && process.env.TERM !== "dumb";

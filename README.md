@@ -41,9 +41,9 @@ Patching invalidates Discord's code signature on macOS, and macOS may refuse to 
 ### Android
 
 ```sh
-node scripts/patch.ts --architecture arm64_v8a --density xxhdpi --language en --package com.example.phoenix --output phoenix.apk
+node scripts/patchAndroid.ts --architecture arm64_v8a --density xxhdpi --language en --package com.example.phoenix --output phoenix.apk
 ```
 
-To use APKs already on disk, add `--input DIRECTORY`. The directory must contain `base.apk` and the three selected `config.*.apk` files. Run `pnpm patch-apk --help` for all options.
+The CLI replaces an existing APK at the output path. To use APKs already on disk, add `--input DIRECTORY`. The directory must contain `base.apk` and the three selected `config.*.apk` files. Run `pnpm patch-apk --help` for all options.
 
 The CLI creates its own signing key at `$XDG_STATE_HOME/discord-phoenix-patcher/cli-signing-key.json`, defaulting to `~/.local/state/discord-phoenix-patcher/cli-signing-key.json`. It keeps using any existing key under the old `discord-phoenix` or `phoenix-android-patcher` state directories. Use `--key FILE` to choose a key explicitly. Keep your CLI key for updates.
