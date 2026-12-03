@@ -1,4 +1,5 @@
 ---
+import DesktopDownload from "../components/DesktopDownload.svelte";
 import DownloadForm from "../components/DownloadForm.svelte";
 ---
 
@@ -8,11 +9,15 @@ import DownloadForm from "../components/DownloadForm.svelte";
         <meta charset="utf-8" />
         <meta name="color-scheme" content="light dark" />
         <meta name="viewport" content="width=device-width" />
-        <title>Phoenix Android Patcher</title>
+        <title>Phoenix Patcher</title>
     </head>
     <body>
         <main>
-            <h1>Phoenix Android Patcher</h1>
+            <h1>Phoenix Patcher</h1>
+            <h2>Desktop</h2>
+            <p>Download the official Discord Phoenix development build for your computer.</p>
+            <DesktopDownload client:load />
+            <h2>Android</h2>
             <p>Your browser builds and signs a Discord alpha APK that launches Phoenix.</p>
             <DownloadForm client:load />
         </main>
@@ -43,6 +48,10 @@ import DownloadForm from "../components/DownloadForm.svelte";
         background: var(--surface);
     }
 
+    h2 {
+        margin: 2rem 0 0;
+    }
+
     h1 {
         font-size: 1.8rem;
         line-height: 1.15;
@@ -53,5 +62,49 @@ import DownloadForm from "../components/DownloadForm.svelte";
         margin: 0.75rem 0 2rem;
         line-height: 1.5;
         color: light-dark(#545460, #c5c5d0);
+    }
+</style>
+
+<style is:global>
+    form,
+    label {
+        display: grid;
+    }
+
+    form {
+        gap: 1.25rem;
+    }
+
+    label {
+        gap: 0.45rem;
+        font-weight: 600;
+    }
+
+    input,
+    select,
+    button {
+        font: inherit;
+        min-height: 3rem;
+    }
+
+    input,
+    select {
+        box-sizing: border-box;
+        width: 100%;
+        padding: 0 0.75rem;
+        color: inherit;
+        background: var(--surface);
+        border: 1px solid light-dark(#787886, #90909e);
+        border-radius: 0.4rem;
+    }
+
+    button {
+        margin-top: 0.5rem;
+        color: light-dark(white, #202348);
+        background: var(--accent);
+        border: 0;
+        border-radius: 1.5rem;
+        font-weight: 600;
+        cursor: pointer;
     }
 </style>

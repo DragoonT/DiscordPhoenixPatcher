@@ -2,13 +2,29 @@
 
 ## Website
 
-Run with `pnpm dev`. Only supports Android
+Run with `pnpm dev`. Under **Desktop**, select an operating system and architecture to download the latest official Discord Phoenix development build as a ZIP. Under **Android**, build and sign an APK.
 
 ## Node CLI
 
 Use Node.js 24 or newer.
 
 ### Desktop
+
+Run `pnpm download-desktop` for the current computer, or select a target explicitly:
+
+```sh
+pnpm download-desktop --platform linux --architecture x64 --output phoenix.zip
+```
+
+Supported platforms are `linux`, `osx` and `win`, each with `x64` and `arm64` builds. The CLI verifies the full package against the SHA-256 in Discord's manifest. Both the CLI and the website package the original app files in a ZIP. Extract the entire ZIP into an empty directory and keep the files together.
+
+| Platform | App inside the extracted ZIP |
+| -------- | ---------------------------- |
+| Linux    | `bin/discord-phoenix`        |
+| macOS    | `Discord Phoenix.app`        |
+| Windows  | `Discord.exe`                |
+
+#### Existing manual patch workflow
 
 - Open the manifest for your platform:
     - Linux: [x64](https://updates.discord.com/distributions/phoenix/manifests/latest?arch=x64&channel=development&platform=linux), [arm64](https://updates.discord.com/distributions/phoenix/manifests/latest?arch=arm64&channel=development&platform=linux)
