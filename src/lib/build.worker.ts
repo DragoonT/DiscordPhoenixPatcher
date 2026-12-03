@@ -28,29 +28,94 @@ function notify(message: BuildMessage) {
     self.postMessage(message);
 }
 
-function downloadApk(version: number, split: string): Promise<Blob> {
-    return new Promise((resolve, reject) => {
-        const xhr = new XMLHttpRequest();
-        xhr.open("GET", `/api/download?version=${version}&split=${split}`);
-        xhr.responseType = "blob";
-        xhr.onprogress = event => {
-            const total = event.lengthComputable
-                ? event.total
-                : Number(xhr.getResponseHeader("X-APK-Size")) || undefined;
-            notify({ download: { split, loaded: event.loaded, total, done: false } });
-        };
-        xhr.onload = () => {
-            if (xhr.status !== 200) {
-                reject(new Error(`Could not download ${split}.apk (HTTP ${xhr.status}).`));
-                return;
+const retryDelays = [500, 1000, 2000];
+const stallTimeout = 60_000;
+
+async function downloadApk(version: number, split: string): Promise<Blob> {
+    const url = `/api/download?${new URLSearchParams({ version: String(version), split })}`;
+    const chunks: BlobPart[] = [];
+    let loaded = 0;
+    let total: number | undefined;
+
+    for (let attempt = 0; ; attempt++) {
+        const resume = total !== undefined && loaded > 0 && loaded < total;
+        const controller = new AbortController();
+        const abortStalledDownload = () =>
+            controller.abort(new Error(`No download data received for ${stallTimeout / 1000} seconds.`));
+        let timer = setTimeout(abortStalledDownload, stallTimeout);
+        let retry = true;
+
+        try {
+            const response = await fetch(url, {
+                cache: attempt === 0 ? "default" : "no-store",
+                headers: resume ? { Range: `bytes=${loaded}-` } : undefined,
+                signal: controller.signal
+            });
+            if (response.status !== 200 && response.status !== 206) {
+                retry = response.status === 408 || response.status === 429 || response.status >= 500;
+                if (resume && response.status === 416) {
+                    total = undefined;
+                    retry = true;
+                }
+                const detail = response.headers.get("Content-Type")?.startsWith("text/plain")
+                    ? (await response.text()).trim()
+                    : "";
+                throw new Error(detail || `The download endpoint returned HTTP ${response.status}.`);
             }
-            const file: Blob = xhr.response;
-            notify({ download: { split, loaded: file.size, total: file.size, done: true } });
-            resolve(file);
-        };
-        xhr.onerror = () => reject(new Error(`Could not download ${split}.apk.`));
-        xhr.send();
-    });
+            if (response.status === 206) {
+                const contentRange = response.headers.get("Content-Range");
+                if (!resume || total === undefined || contentRange !== `bytes ${loaded}-${total - 1}/${total}`) {
+                    total = undefined;
+                    throw new Error("The server returned an unexpected APK byte range.");
+                }
+            } else {
+                chunks.length = 0;
+                loaded = 0;
+                total = Number(response.headers.get("X-APK-Size")) || undefined;
+                notify({ download: { split, loaded, total, done: false } });
+            }
+            if (!response.body) {
+                throw new Error("The server returned no APK data.");
+            }
+
+            let nextProgress = 0;
+            for await (const chunk of response.body) {
+                clearTimeout(timer);
+                timer = setTimeout(abortStalledDownload, stallTimeout);
+                chunks.push(chunk);
+                loaded += chunk.byteLength;
+                const now = performance.now();
+                if (now >= nextProgress) {
+                    notify({ download: { split, loaded, total, done: false } });
+                    nextProgress = now + 100;
+                }
+            }
+            if (!loaded) {
+                throw new Error("The server returned an empty APK.");
+            }
+            if (total !== undefined && loaded !== total) {
+                throw new Error(`The download size did not match the expected ${total.toLocaleString()} bytes.`);
+            }
+
+            const file = new Blob(chunks);
+            notify({ download: { split, loaded, total: loaded, done: true } });
+            return file;
+        } catch (error) {
+            const failure = controller.signal.aborted ? controller.signal.reason : error;
+            if (!retry || attempt === retryDelays.length) {
+                const detail = failure instanceof Error ? failure.message : "Download failed.";
+                const bytes = loaded > 0 ? ` Received ${loaded.toLocaleString()} bytes.` : "";
+                throw new Error(`Could not download ${split}.apk for version ${version}. ${detail}${bytes}`, {
+                    cause: failure
+                });
+            }
+        } finally {
+            clearTimeout(timer);
+            controller.abort();
+        }
+
+        await new Promise(resolve => setTimeout(resolve, retryDelays[attempt]));
+    }
 }
 
 self.onmessage = async ({ data }: MessageEvent<BuildRequest>) => {
@@ -63,6 +128,7 @@ self.onmessage = async ({ data }: MessageEvent<BuildRequest>) => {
         const apk = await buildApk(files, packageName, key, notify);
         notify({ apk, filename: `${packageName}-${version}-${architecture}.apk` });
     } catch (error) {
+        console.error(error);
         notify({ error: error instanceof Error ? error.message : "Could not build the APK." });
     }
 };
