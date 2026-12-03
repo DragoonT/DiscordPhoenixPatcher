@@ -19,9 +19,11 @@ self.onmessage = async ({ data }: MessageEvent<DesktopRequest>) => {
         if (!filename) {
             throw new Error("Missing desktop download filename.");
         }
-        const tar = await response.blob();
+        if (!response.body) {
+            throw new Error("Missing desktop download body.");
+        }
         let lastStatus = "";
-        const zip = await desktopZip(tar, data.platform, data.arch, ({ status }) => {
+        const zip = await desktopZip(response.body, data.platform, data.arch, ({ status }) => {
             if (status !== lastStatus) {
                 lastStatus = status;
                 self.postMessage({ status } satisfies DesktopMessage);

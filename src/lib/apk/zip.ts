@@ -79,13 +79,13 @@ function updateCrc(crc: number, bytes: Uint8Array) {
 
 export async function compressFile(
     name: string,
-    file: Blob,
+    file: ReadableStream<Bytes>,
     unixMode: number,
     onProgress?: (bytesRead: number) => void
 ): Promise<Entry> {
     let crc = 0xffffffff;
     let bytesRead = 0;
-    const checksummed = file.stream().pipeThrough(
+    const checksummed = file.pipeThrough(
         new TransformStream<Bytes, Bytes>({
             transform(chunk, controller) {
                 crc = updateCrc(crc, chunk);
@@ -96,8 +96,13 @@ export async function compressFile(
         })
     );
     const compressed = checksummed.pipeThrough(new CompressionStream("deflate-raw"));
-    const body = await new Response(compressed).blob();
-    return { name, method: 8, crc: (crc ^ 0xffffffff) >>> 0, size: file.size, body, unixMode };
+    // Chromium can fail to buffer a large stream as a Blob when temporary disk space is low.
+    const chunks: Bytes[] = [];
+    for await (const chunk of compressed) {
+        chunks.push(chunk);
+    }
+    const body = new Blob(chunks);
+    return { name, method: 8, crc: (crc ^ 0xffffffff) >>> 0, size: bytesRead, body, unixMode };
 }
 
 export async function replaceEntry(entry: Entry, bytes: Bytes, compress: boolean) {

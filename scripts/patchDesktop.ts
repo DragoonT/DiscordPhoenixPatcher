@@ -49,9 +49,9 @@ async function extractDesktop(
         await mkdir(dirname(destination), { recursive: true });
 
         const status = `Extracting ${name}`;
-        const stream = file
-            .stream()
-            .pipeThrough(trackBytes(bytesRead => progress.update({ status, completed: start + bytesRead, total })));
+        const stream = file.pipeThrough(
+            trackBytes(bytesRead => progress.update({ status, completed: start + bytesRead, total }))
+        );
         await pipeline(stream, createWriteStream(destination, { flags: "wx", mode: permissions }));
     }
 }
