@@ -1,4 +1,4 @@
-# [Phoenix Patcher](https://discord-phoenix-patcher.vendicated.workers.dev/)
+# [Discord Phoenix Patcher](https://discord-phoenix-patcher.vendicated.workers.dev/)
 
 A web tool to get a working Discord Phoenix build for both desktop and Android platforms.
 
@@ -11,6 +11,9 @@ Unlike alternatives, this doesn't include any mods. The Phoenix build is otherwi
 You can use the live instance at https://discord-phoenix-patcher.vendicated.workers.dev/
 
 Run with `pnpm dev`. Under **Desktop**, select an operating system and architecture to build a patched Discord Phoenix ZIP. Under **Android**, build and sign an APK.
+
+The website signs Android APKs with a shared key, so updates work across browsers and after clearing browser data. Since the patcher runs locally, this means everyone has
+access to the shared key. For improved security
 
 ## Node CLI
 
@@ -44,4 +47,4 @@ node scripts/patch.ts --architecture arm64_v8a --density xxhdpi --language en --
 
 To use APKs already on disk, add `--input DIRECTORY`. The directory must contain `base.apk` and the three selected `config.*.apk` files. Run `pnpm patch-apk --help` for all options.
 
-The CLI generates a private signing key at `$XDG_STATE_HOME/phoenix-android-patcher/cli-signing-key.json`, defaulting to `~/.local/state/phoenix-android-patcher/cli-signing-key.json`. Existing installations continue using their key in the old `discord-phoenix` directory. Use `--key FILE` to choose another location. Keep this file for updates. Browser profiles and the CLI generate independent keys.
+The CLI creates its own signing key at `$XDG_STATE_HOME/discord-phoenix-patcher/cli-signing-key.json`, defaulting to `~/.local/state/discord-phoenix-patcher/cli-signing-key.json`. It keeps using any existing key under the old `discord-phoenix` or `phoenix-android-patcher` state directories. Use `--key FILE` to choose a key explicitly. Keep your CLI key for updates.

@@ -1,6 +1,6 @@
-# Phoenix Android Patcher
+# Discord Phoenix Patcher
 
-A web patcher for Discord's Android APK, enabling Phoenix
+A web patcher for Discord Phoenix on desktop and Android.
 
 ## Tooling
 

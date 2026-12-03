@@ -1,5 +1,5 @@
 {
-    "name": "phoenix-android-patcher",
+    "name": "discord-phoenix-patcher",
     "private": true,
     "packageManager": "pnpm@12.18.0",
     "type": "module",
@@ -29,5 +29,18 @@
         "@types/node": "^24.19.4",
         "oxfmt": "^0.80.0",
         "wrangler": "^4.169.0"
-    }
+    },
+    "version": "1.0.0",
+    "description": "A web tool to get a working Discord Phoenix build for both desktop and Android platforms.",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/Vendicated/DiscordPhoenixPatcher.git"
+    },
+    "keywords": [],
+    "author": "",
+    "license": "ISC",
+    "bugs": {
+        "url": "https://github.com/Vendicated/DiscordPhoenixPatcher/issues"
+    },
+    "homepage": "https://github.com/Vendicated/DiscordPhoenixPatcher#readme"
 }

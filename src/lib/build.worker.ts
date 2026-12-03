@@ -1,4 +1,5 @@
 import { buildApk } from "./apk/build.ts";
+import signingKey from "./browser-signing-key.json";
 import type { Progress } from "./progress.ts";
 import { latestAlpha, selectedSplits } from "./splits.ts";
 
@@ -7,7 +8,6 @@ export interface BuildRequest {
     density: string;
     language: string;
     packageName: string;
-    key: JsonWebKey;
 }
 
 export interface SplitProgress {
@@ -120,12 +120,12 @@ async function downloadApk(version: number, split: string): Promise<Blob> {
 
 self.onmessage = async ({ data }: MessageEvent<BuildRequest>) => {
     try {
-        const { architecture, density, language, packageName, key } = data;
+        const { architecture, density, language, packageName } = data;
         const version = await latestAlpha();
         const splits = selectedSplits(architecture, density, language);
         notify({ downloads: splits.map(split => ({ split, loaded: 0, done: false })) });
         const files = await Promise.all(splits.map(split => downloadApk(version, split)));
-        const apk = await buildApk(files, packageName, key, notify);
+        const apk = await buildApk(files, packageName, signingKey, notify);
         notify({ apk, filename: `${packageName}-${version}-${architecture}.apk` });
     } catch (error) {
         console.error(error);

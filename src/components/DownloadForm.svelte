@@ -2,7 +2,6 @@
     import { onDestroy, onMount } from "svelte";
 
     import { defaultPackage, validatePackage } from "../lib/apk/manifest.ts";
-    import { generateKey } from "../lib/apk/sign.ts";
     import { detectAndroidArchitecture } from "../lib/architecture.ts";
     import type { BuildMessage, BuildRequest, SplitProgress } from "../lib/build.worker.ts";
     import type { Progress } from "../lib/progress.ts";
@@ -21,19 +20,6 @@
     let download = $state<{ url: string; filename: string }>();
     let worker: Worker | undefined;
 
-    async function localKey(): Promise<JsonWebKey> {
-        const storageKey = "phoenix-android-patcher-signing-key";
-        return navigator.locks.request(storageKey, async () => {
-            const saved = localStorage.getItem(storageKey) ?? localStorage.getItem("phoenix-signing-key");
-            if (saved) {
-                return JSON.parse(saved);
-            }
-            const key = await generateKey();
-            localStorage.setItem(storageKey, JSON.stringify(key));
-            return key;
-        });
-    }
-
     function finish() {
         worker?.terminate();
         worker = undefined;
@@ -42,7 +28,7 @@
         progress = undefined;
     }
 
-    async function submit(event: SubmitEvent) {
+    function submit(event: SubmitEvent) {
         event.preventDefault();
         if (busy) {
             return;
@@ -55,7 +41,6 @@
         }
         try {
             validatePackage(packageName);
-            const key = await localKey();
             worker = new Worker(new URL("../lib/build.worker.ts", import.meta.url), { type: "module" });
             worker.onmessage = ({ data }: MessageEvent<BuildMessage>) => {
                 if ("downloads" in data) {
@@ -82,7 +67,7 @@
                 error = event.message || "The build worker stopped.";
                 finish();
             };
-            worker.postMessage({ architecture, density, language, packageName, key } satisfies BuildRequest);
+            worker.postMessage({ architecture, density, language, packageName } satisfies BuildRequest);
         } catch (cause) {
             error = cause instanceof Error ? cause.message : "Could not start the build.";
             finish();

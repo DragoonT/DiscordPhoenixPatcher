@@ -40,11 +40,14 @@ async function signingKey(path: string): Promise<JsonWebKey> {
 
 function defaultKeyPath(): string {
     const state = process.env.XDG_STATE_HOME ?? join(homedir(), ".local/state");
-    const legacyPath = join(state, "discord-phoenix/cli-signing-key.json");
-    if (statSync(legacyPath, { throwIfNoEntry: false })) {
-        return legacyPath;
+    const keyFile = "cli-signing-key.json";
+    for (const legacyDirectory of ["discord-phoenix", "phoenix-android-patcher"]) {
+        const legacyPath = join(state, legacyDirectory, keyFile);
+        if (statSync(legacyPath, { throwIfNoEntry: false })) {
+            return legacyPath;
+        }
     }
-    return join(state, "phoenix-android-patcher/cli-signing-key.json");
+    return join(state, "discord-phoenix-patcher", keyFile);
 }
 
 function showProgress({ status, completed, total }: Progress) {
