@@ -34,11 +34,12 @@ export async function patchPhoenix(bytes: Bytes): Promise<boolean> {
     const wanted = new Map<string, number>();
     for (let i = 0; i < integer(56); i++) {
         const value = string(i);
-        if (value === "launch_client" || value === "phoenix" || value === "unhealthy_phoenix_launches") {
+        if (value === "launch_client" || value === "phoenix") {
             wanted.set(value, i);
         }
     }
     const phoenix = wanted.get("phoenix");
+    const launchClient = wanted.get("launch_client");
     if (phoenix === undefined || phoenix > 0xffff) {
         throw new Error("Unsupported Phoenix launch strings.");
     }
@@ -73,16 +74,16 @@ export async function patchPhoenix(bytes: Bytes): Promise<boolean> {
         const start = code + 16;
         const end = start + integer(code + 12) * 2;
         const candidates: number[] = [];
-        let hasRecovery = false;
+        let hasPhoenix = false;
         for (let pos = start; pos + 4 <= end; pos += 2) {
             if (bytes[pos] !== 0x1a) {
                 continue;
             }
             const id = word(pos + 2);
-            if (id === wanted.get("unhealthy_phoenix_launches")) {
-                hasRecovery = true;
+            if (id === phoenix) {
+                hasPhoenix = true;
             }
-            if (id !== wanted.get("launch_client") || pos + 20 > end) {
+            if (id !== launchClient || pos + 20 >= end) {
                 continue;
             }
             const defaultReg = bytes[pos + 5];
@@ -96,12 +97,13 @@ export async function patchPhoenix(bytes: Bytes): Promise<boolean> {
                 method(word(pos + 8)) === "Landroid/content/SharedPreferences;->getString" &&
                 bytes[pos + 12] === 0x0c &&
                 word(pos + 14) === 0x106e &&
-                method(word(pos + 16)) === "Ljava/lang/Object;->getClass"
+                method(word(pos + 16)) === "Ljava/lang/Object;->getClass" &&
+                bytes[pos + 20] !== 0x0c
             ) {
                 candidates.push(pos + 4);
             }
         }
-        if (hasRecovery) {
+        if (hasPhoenix) {
             matches.push(...candidates);
         }
     }
