@@ -1,5 +1,6 @@
 ---
 import DesktopDownload from "../components/DesktopDownload.svelte";
+import DetailsCard from "../components/DetailsCard.svelte";
 import DownloadForm from "../components/DownloadForm.svelte";
 ---
 
@@ -17,25 +18,64 @@ import DownloadForm from "../components/DownloadForm.svelte";
             <a href="https://github.com/Vendicated/DiscordPhoenixPatcher">Source code</a>
         </header>
         <main>
-            <fieldset class="platform-picker">
-                <legend class="visually-hidden">Download platform</legend>
-                <input class="visually-hidden" type="radio" name="platform" id="desktop" checked />
-                <label for="desktop" id="desktop-label">
-                    Desktop
-                </label>
-                <input class="visually-hidden" type="radio" name="platform" id="android" />
-                <label for="android" id="android-label">
-                    Android
-                </label>
-            </fieldset>
-            <section id="desktop-panel" aria-labelledby="desktop-label">
-                <p>Download and patch Phoenix from Discord's server.</p>
-                <DesktopDownload client:load />
-            </section>
-            <section id="android-panel" aria-labelledby="android-label">
-                <p>Download and patch the latest Discord Alpha APK from the Google Play Store.</p>
-                <DownloadForm client:load />
-            </section>
+            <DetailsCard
+                title="Please run the patcher locally if you can"
+                description="Recommended for faster, more reliable builds"
+                filled
+            >
+                <ol class="setup-steps">
+                    <li>
+                        Install <a href="https://nodejs.org/en/download">Node.js 24 or newer</a>
+                    </li>
+                    <li>
+                        Download and extract the{" "}
+                        <a href="https://github.com/Vendicated/DiscordPhoenixPatcher/archive/refs/heads/main.zip">
+                            source code zip
+                        </a>
+                    </li>
+                    <li>Open a terminal in the extracted folder</li>
+                </ol>
+
+                <section>
+                    <h3>Build for Desktop</h3>
+                    <p>
+                        Run the following command. Once done, it will print the folder containing the built app.
+                        <code>node scripts/patchDesktop.ts</code>
+                    </p>
+                </section>
+                <section>
+                    <h3>Build for Android</h3>
+                    <p>
+                        Run the following command. Adjust the architecture, density, package name, and output file as
+                        needed.
+                        <code>
+                            node scripts/patchAndroid.ts --architecture arm64_v8a --density xxhdpi --language en
+                            --package com.discord.phoenix --output phoenix.apk
+                        </code>
+                    </p>
+                </section>
+            </DetailsCard>
+            <div class="main">
+                <fieldset class="platform-picker">
+                    <legend class="visually-hidden">Download platform</legend>
+                    <input class="visually-hidden" type="radio" name="platform" id="desktop" checked />
+                    <label for="desktop" id="desktop-label">
+                        Desktop
+                    </label>
+                    <input class="visually-hidden" type="radio" name="platform" id="android" />
+                    <label for="android" id="android-label">
+                        Android
+                    </label>
+                </fieldset>
+                <section id="desktop-panel" aria-labelledby="desktop-label">
+                    <p>Download and patch Phoenix from Discord's server.</p>
+                    <DesktopDownload client:load />
+                </section>
+                <section id="android-panel" aria-labelledby="android-label">
+                    <p>Download and patch the latest Discord Alpha APK from the Google Play Store.</p>
+                    <DownloadForm client:load />
+                </section>
+            </div>
         </main>
     </body>
 </html>
@@ -80,6 +120,10 @@ import DownloadForm from "../components/DownloadForm.svelte";
         margin: 0;
     }
 
+    h3 {
+        margin-top: 0;
+    }
+
     header a {
         display: inline-flex;
         align-items: center;
@@ -95,6 +139,38 @@ import DownloadForm from "../components/DownloadForm.svelte";
     }
 
     main {
+        display: grid;
+        gap: 1rem;
+    }
+
+    ol,
+    ul {
+        margin: 0;
+        padding-inline-start: 1.5rem;
+    }
+
+    ol a {
+        color: var(--accent);
+    }
+
+    .setup-steps {
+        margin-bottom: 0.5rem;
+    }
+
+    .setup-steps li + li {
+        margin-top: 0.75rem;
+    }
+
+    code {
+        display: block;
+        padding: 0.75rem 1rem;
+        margin-block: 0.5rem;
+        border-radius: 0.5rem;
+        background: light-dark(#e9e7ef, #2b2b33);
+        user-select: all;
+    }
+
+    .main {
         overflow-wrap: anywhere;
         padding: clamp(1rem, 4vw, 2rem);
         border: 1px solid var(--border);
@@ -199,6 +275,22 @@ import DownloadForm from "../components/DownloadForm.svelte";
         background: var(--surface);
         border: 1px solid light-dark(#787886, #90909e);
         border-radius: 0.4rem;
+    }
+
+    select {
+        appearance: none;
+        padding-right: 2.5rem;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 8'%3E%3Cpath d='m1 1 6 6 6-6' fill='none' stroke='%237c7c88' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-size: 0.875rem 0.5rem;
+        background-position: right 1rem center;
+    }
+
+    @media (forced-colors: active) {
+        select {
+            appearance: auto;
+            background-image: none;
+        }
     }
 
     button {

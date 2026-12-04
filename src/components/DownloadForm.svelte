@@ -8,6 +8,7 @@
     import type { Progress } from "../lib/progress.ts";
     import { saveDownload } from "../lib/saveDownload.ts";
     import { architectures, densities, languages } from "../lib/splits.ts";
+    import DetailsCard from "./DetailsCard.svelte";
 
     const localKeyStorage = "discord-phoenix-patcher-local-signing-key";
 
@@ -186,30 +187,27 @@
             <input bind:value={packageName} required maxlength="127" spellcheck="false" autocapitalize="none" />
         </label>
     </div>
-    <details class="signing">
-        <summary>APK signing <small aria-live="polite">{usingLocalKey ? "Local key" : "Shared key"}</small></summary>
-        <div class="signing-options">
-            <p>
-                <strong>Shared key (default).</strong> Updates work across browsers, even after you clear site data. It's
-                less secure because anyone can use the shared key to sign an APK that Android could accept as an update.
-            </p>
-            <p id="local-key-warning">
-                <strong>Local key.</strong> Your browser creates and saves a key just for you. Android refuses updates signed
-                with a different key. If you switch keys or lose your local key by clearing this site's data, you'll need
-                to uninstall and reinstall the app.
-            </p>
-            {#if !usingLocalKey}
-                <button
-                    type="button"
-                    onclick={generateLocalKey}
-                    disabled={busy || generatingKey}
-                    aria-describedby="local-key-warning"
-                >
-                    {generatingKey ? "Generating local signing key…" : "Generate local signing key"}
-                </button>
-            {/if}
-        </div>
-    </details>
+    <DetailsCard title="APK signing" status={usingLocalKey ? "Local key" : "Shared key"}>
+        <p>
+            <strong>Shared key (default).</strong> Updates work across browsers, even after you clear site data. It's less
+            secure because anyone can use the shared key to sign an APK that Android could accept as an update.
+        </p>
+        <p id="local-key-warning">
+            <strong>Local key.</strong> Your browser creates and saves a key just for you. Android refuses updates signed
+            with a different key. If you switch keys or lose your local key by clearing this site's data, you'll need to uninstall
+            and reinstall the app.
+        </p>
+        {#if !usingLocalKey}
+            <button
+                type="button"
+                onclick={generateLocalKey}
+                disabled={busy || generatingKey}
+                aria-describedby="local-key-warning"
+            >
+                {generatingKey ? "Generating local signing key…" : "Generate local signing key"}
+            </button>
+        {/if}
+    </DetailsCard>
     <button type="submit" disabled={busy || generatingKey}>Build and download APK</button>
     {#if downloads.length}
         <div class="downloads">
@@ -246,37 +244,11 @@
 </form>
 
 <style>
-    .signing {
-        border: 1px solid var(--border);
-        border-radius: 0.5rem;
-    }
-
-    summary {
-        padding: 0.75rem;
-        border-radius: inherit;
-        font-weight: 600;
-        cursor: pointer;
-    }
-
-    summary small {
-        margin-inline-start: 0.5rem;
-        color: var(--muted);
-        font-weight: 400;
-    }
-
-    .signing-options {
-        display: grid;
-        gap: 0.75rem;
-        padding: 0 0.75rem 0.75rem;
-        font-size: 0.875rem;
-        line-height: 1.5;
-    }
-
-    .signing-options p {
+    p {
         margin: 0;
     }
 
-    .signing-options button {
+    button[type="button"] {
         justify-self: start;
         border: 1px solid var(--accent);
         background: transparent;

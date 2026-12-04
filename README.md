@@ -1,49 +1,36 @@
 # [Discord Phoenix Patcher](https://discord-phoenix-patcher.vendicated.workers.dev/)
 
-A web tool to get a working Discord Phoenix build for both desktop and Android platforms.
+A tool to get a working Discord Phoenix build for both desktop and Android platforms.
 
-It downloads the build from Discord's server, then applies a patch to remove the account access gate.
-
-Unlike alternatives, this doesn't include any mods. The Phoenix build is otherwise identical to the official Discord release.
+It downloads Phoenix from Discord's server, then applies a patch to remove the account access gate. Unlike alternatives, this doesn't include any mods. The Phoenix build is otherwise identical to the official Discord release.
 
 ## Website
 
 You can use the live instance at https://discord-phoenix-patcher.vendicated.workers.dev/
 
-Run with `pnpm dev`. Under **Desktop**, select an operating system and architecture to build a patched Discord Phoenix ZIP. Under **Android**, build and sign an APK.
-
-The website signs Android APKs with a shared key by default, so updates work across browsers and after clearing site data. The shared key is less secure because anyone can use it to sign an APK that Android could accept as an update. To use a key that stays in your browser, select **Generate local signing key** in the Android section. If you lose that key or switch signing keys, uninstall and reinstall the app before using the same package name again.
-
-## Node CLI
-
-Use Node.js 24 or newer.
-
-### Desktop
-
-Run `pnpm patch-desktop` for the current computer, or select a target explicitly:
-
+Or run it yourself with
 ```sh
-pnpm patch-desktop --platform linux --architecture x64 --output phoenix
+pnpm dev
 ```
 
-Supported platforms are `linux`, `osx` and `win`, each with `x64` and `arm64` builds. The CLI verifies the full package against the SHA-256 in Discord's manifest and saves the patched app to a new directory. The default name includes the version, platform and architecture, for example `discord-phoenix-2.0.2-linux-x64`.
+## Run the patcher locally
 
-| Platform | App inside the output directory |
-| -------- | ------------------------------- |
-| Linux    | `bin/DiscordDevelopment`        |
-| macOS    | `Discord Development.app`       |
-| Windows  | `DiscordDevelopment.exe`        |
+1. Install [Node.js](https://nodejs.org/en/download) 24 or newer.
+2. Download the [source code](https://github.com/Vendicated/DiscordPhoenixPatcher/archive/refs/heads/main.zip) and extract it.
+3. Open a terminal in the extracted folder.
 
-Use `--output phoenix.zip` to create a ZIP and replace any existing file at that path. Extract the entire ZIP into an empty directory and keep the files together.
+### Building for Desktop
 
-Patching invalidates Discord's code signature on macOS, and macOS may refuse to run the modified app.
-
-### Android
+Run the following command. Once done, it will print the folder containing the built app.
 
 ```sh
-node scripts/patchAndroid.ts --architecture arm64_v8a --density xxhdpi --language en --package com.example.phoenix --output phoenix.apk
+node scripts/patchDesktop.ts
 ```
 
-The CLI replaces an existing APK at the output path. To use APKs already on disk, add `--input DIRECTORY`. The directory must contain `base.apk` and the three selected `config.*.apk` files. Run `pnpm patch-apk --help` for all options.
+### Building for Android
 
-The CLI creates its own signing key at `$XDG_STATE_HOME/discord-phoenix-patcher/cli-signing-key.json`, defaulting to `~/.local/state/discord-phoenix-patcher/cli-signing-key.json`. It keeps using any existing key under the old `discord-phoenix` or `phoenix-android-patcher` state directories. Use `--key FILE` to choose a key explicitly. Keep your CLI key for updates.
+Run the following command. Adjust the architecture, density, package name, and output file as needed.
+
+```sh
+node scripts/patchAndroid.ts --architecture arm64_v8a --density xxhdpi --language en --package com.discord.phoenix --output phoenix.apk
+```
