@@ -21,11 +21,17 @@ pnpm dev
 
 ### Building for Desktop
 
-Run the following command. Once done, it will print the folder containing the built app.
+Run the following command. Once done, it will print the folder containing the built app. Move this to a place you can remember, but keep all files together! Open the app by running the appropriate executable for your platform.
 
 ```sh
 node scripts/patchDesktop.ts
 ```
+
+| Platform | Executable inside the output directory |
+| -------- | -------------------------------------- |
+| Linux    | `DiscordDevelopment`                   |
+| macOS    | `Discord Development.app`              |
+| Windows  | `DiscordDevelopment.exe`               |
 
 ### Building for Android
 

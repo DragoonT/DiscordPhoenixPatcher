@@ -81,6 +81,26 @@
             </select>
         </label>
     </div>
+
+    <div>
+        <p>
+            Once you downloaded the zip, extract it to a place you can easily access. Make sure to keep all files
+            together!
+        </p>
+        <p>
+            Run the app by opening
+            <strong>
+                {#if platform === "osx"}
+                    Discord Development.app
+                {:else if platform === "win"}
+                    DiscordDevelopment.exe
+                {:else}
+                    DiscordDevelopment
+                {/if}
+            </strong>
+        </p>
+    </div>
+
     <button type="submit" disabled={!!status}>Build patched desktop ZIP</button>
     {#if platform === "osx"}
         <small>Patching invalidates Discord's code signature. macOS may refuse to run the modified app.</small>
