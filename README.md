@@ -33,6 +33,12 @@ node scripts/patchDesktop.ts
 | macOS    | `Discord Development.app`              |
 | Windows  | `DiscordDevelopment.exe`               |
 
+To patch an already downloaded `full.distro` instead of downloading it again (works offline):
+
+```sh
+node scripts/patchDesktop.ts --input full.distro --sha256 sha256-... --output discord-phoenix
+```
+
 ### Building for Android
 
 Run the following command. Adjust the architecture, density, package name, and output file as needed.

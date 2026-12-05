@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { createWriteStream, existsSync, openAsBlob } from "node:fs";
-import { mkdir, mkdtemp, rename, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rename, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { pipeline } from "node:stream/promises";
@@ -43,20 +43,40 @@ async function extractDesktop(
     }
 }
 
+function parseSha256(value: string) {
+    if (/^[a-f0-9]{64}$/i.test(value)) {
+        return value.toLowerCase();
+    }
+    const sri = /^sha256-([A-Za-z0-9+/]+={0,2})$/.exec(value);
+    if (sri) {
+        const digest = Buffer.from(sri[1], "base64");
+        if (digest.length === 32) {
+            return digest.toString("hex");
+        }
+    }
+    throw new Error("--sha256 must be a 64-character hex digest or a sha256-<base64> SRI hash.");
+}
+
 async function main() {
     const { values } = parseArgs({
         options: {
             platform: { type: "string" },
             architecture: { type: "string", default: process.arch },
+            input: { type: "string" },
+            sha256: { type: "string" },
             output: { type: "string" },
             help: { type: "boolean", short: "h" }
         }
     });
     if (values.help) {
-        console.log(`Usage: pnpm patch-desktop [--platform linux|osx|win] [--architecture x64|arm64] [--output PATH]
+        console.log(`
+Usage: pnpm patch-desktop [--input FILE.distro] [--sha256 HASH] [--platform linux|osx|win] [--architecture x64|arm64] [--output PATH]
 
-Defaults to this computer's platform and architecture. Saves the patched app to a new directory.
-Use --output FILE.zip to write a ZIP and replace any existing file at that path.`);
+Without --input, downloads the latest Phoenix build for this computer's platform and architecture.
+With --input, patches an already downloaded full.distro archive instead, which also works offline.
+--sha256 accepts a hex digest or an SRI hash (sha256-…) and verifies the input archive.
+Saves the patched app to a new directory. Use --output FILE.zip to write a ZIP and replace any existing file at that path.`.trim()
+        );
         return;
     }
     const hostPlatforms: Record<string, string> = { darwin: "osx", win32: "win", linux: "linux" };
@@ -66,8 +86,35 @@ Use --output FILE.zip to write a ZIP and replace any existing file at that path.
         throw new Error("Choose --platform linux|osx|win and --architecture x64|arm64.");
     }
 
-    progress.message(`Looking up the latest Phoenix desktop build for ${platform} ${arch}…`);
-    const { body, sha256, filename, size } = await downloadDesktop(platform, arch);
+    if (values.input === "") throw new Error("--input cannot be empty");
+    if (values.sha256 === "") throw new Error("--sha256 cannot be empty");
+    if (values.sha256 && !values.input) throw new Error("--sha256 cannot be used without --input");
+
+    const expectedSha256 = values.sha256 ? parseSha256(values.sha256) : undefined;
+    const input = values.input;
+    progress.message(
+        input
+            ? `Patching the existing build for ${platform} ${arch}…`
+            : `Looking up the latest Phoenix desktop build for ${platform} ${arch}…`
+    );
+    const source = input
+        ? await (async () => {
+            const path = resolve(input);
+            const info = await stat(path).catch(() => undefined);
+            if (!info?.isFile()) {
+                throw new Error(`Input archive not found: ${input}`);
+            }
+            const archive = await openAsBlob(path);
+            return {
+                body: archive.stream(),
+                sha256: expectedSha256,
+                size: archive.size,
+                filename: `discord-phoenix-${platform}-${arch}.zip`
+            };
+        })()
+        : await downloadDesktop(platform, arch);
+
+    const { body, sha256, filename, size } = source;
     const output = values.output ?? basename(filename, ".zip");
     const destination = resolve(output);
     const zip = output.toLowerCase().endsWith(".zip");
@@ -79,7 +126,7 @@ Use --output FILE.zip to write a ZIP and replace any existing file at that path.
     try {
         const tarPath = join(directory, "full.tar");
         const hash = createHash("sha256");
-        const downloadStatus = "Downloading and unpacking the build";
+        const downloadStatus = input ? "Reading and unpacking the build" : "Downloading and unpacking the build";
         progress.message(downloadStatus);
         const checked = body.pipeThrough(
             trackBytes(
@@ -88,9 +135,16 @@ Use --output FILE.zip to write a ZIP and replace any existing file at that path.
             )
         );
         await pipeline(checked, createBrotliDecompress(), createWriteStream(tarPath));
-        progress.message("Verifying the download SHA-256…");
-        if (hash.digest("hex") !== sha256) {
-            throw new Error("The downloaded package does not match Discord's SHA-256 digest.");
+        const digest = hash.digest("hex");
+        if (sha256) {
+            progress.message("Verifying the SHA-256…");
+            if (digest !== sha256) {
+                throw new Error(
+                    input
+                        ? "The input archive does not match the expected SHA-256 digest."
+                        : "The downloaded package does not match Discord's SHA-256 digest."
+                );
+            }
         }
 
         const tar = await openAsBlob(tarPath);
