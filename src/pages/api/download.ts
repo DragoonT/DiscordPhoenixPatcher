@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 
-import { downloadSplit } from "../../lib/download.ts";
-import { architectures, densities, languages } from "../../lib/splits.ts";
+import { downloadSplit } from "../../android/download.ts";
+import { architectures, densities, languages } from "../../android/splits.ts";
 
 export const prerender = false;
 

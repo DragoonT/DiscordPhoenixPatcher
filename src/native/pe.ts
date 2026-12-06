@@ -1,6 +1,5 @@
-import { type Bytes, text, view } from "./binary.ts";
-
-type CodeRange = { start: number; end: number };
+import { type Bytes, text, view } from "../shared/binary.ts";
+import type { CodeRange } from "./image.ts";
 
 function arm64UnwindOpcodeSize(opcode: number) {
     if (opcode === 0xe0) {

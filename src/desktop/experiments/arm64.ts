@@ -1,5 +1,6 @@
-import { view } from "../apk/binary.ts";
-import { type Section, arm64PcRelativeAddress } from "../apk/native.ts";
+import type { MappedSection } from "../../native/image.ts";
+import { arm64PcRelativeAddress } from "../../native/references.ts";
+import { view } from "../../shared/binary.ts";
 
 function is(instruction: number, mask: number, opcode: number) {
     return ((instruction ^ opcode) & mask) === 0;
@@ -17,12 +18,12 @@ function moveOne(instruction: number) {
     return is(instruction, 0xffffffe0, 0x52800020) ? register(instruction) : undefined;
 }
 
-function instructions(code: Section) {
+function instructions(code: MappedSection) {
     const data = view(code.bytes);
     return (offset: number) => data.getUint32(offset, true);
 }
 
-export function readArm64JumpTable(code: Section, offset: number) {
+export function readArm64JumpTable(code: MappedSection, offset: number) {
     const read = instructions(code);
     if (offset > code.bytes.length - 32 || !is(read(offset), 0x9f000000, 0x90000000)) {
         return;
@@ -77,7 +78,7 @@ export function readArm64JumpTable(code: Section, offset: number) {
     };
 }
 
-export function readArm64VisibilityDispatch(code: Section, offset: number) {
+export function readArm64VisibilityDispatch(code: MappedSection, offset: number) {
     const table = readArm64JumpTable(code, offset);
     if (!table || offset < 20) {
         return;
@@ -119,7 +120,7 @@ export function readArm64VisibilityDispatch(code: Section, offset: number) {
 }
 
 function arm64VisibleTarget(
-    code: Section,
+    code: MappedSection,
     switchStart: number,
     knownOne: number | undefined,
     written: number[],

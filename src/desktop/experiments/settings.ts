@@ -1,7 +1,9 @@
-import { type Bytes, byteSequenceOffsets, utf8, view } from "../apk/binary.ts";
-import { type Section, arm64References, readNativeImage, unwindFunctionLookup, x64References } from "../apk/native.ts";
-import { readArm64JumpTable, readArm64VisibilityDispatch } from "./experiments-arm64.ts";
-import { readX64JumpTable, readX64VisibilityDispatch } from "./experiments-x64.ts";
+import { unwindFunctionLookup } from "../../native/elf.ts";
+import { type MappedSection, readNativeImage } from "../../native/image.ts";
+import { arm64References, x64References } from "../../native/references.ts";
+import { type Bytes, byteSequenceOffsets, utf8, view } from "../../shared/binary.ts";
+import { readArm64JumpTable, readArm64VisibilityDispatch } from "./arm64.ts";
+import { readX64JumpTable, readX64VisibilityDispatch } from "./x64.ts";
 
 const titles = ["DESKTOP_EXPERIMENTS", "Build Overrides", "Developer Options"];
 const maxPanels = 256;
@@ -11,14 +13,14 @@ type FindRange = ReturnType<typeof unwindFunctionLookup>;
 type FindReferences = typeof arm64References | typeof x64References;
 type ReadTable = typeof readArm64JumpTable | typeof readX64JumpTable;
 
-function stringAddresses(sections: Section[], string: string) {
+function stringAddresses(sections: MappedSection[], string: string) {
     const needle = utf8.encode(string);
     return sections.flatMap(({ address, bytes }) =>
         Array.from(byteSequenceOffsets(bytes, needle), offset => address + offset)
     );
 }
 
-function readTargets(sections: Section[], table: JumpTable, start: number, end: number, count = maxPanels) {
+function readTargets(sections: MappedSection[], table: JumpTable, start: number, end: number, count = maxPanels) {
     const { address, entrySize, branchBase, scale } = table;
     const section = sections.find(
         section => address >= section.address && address < section.address + section.bytes.length
@@ -51,9 +53,9 @@ function readTargets(sections: Section[], table: JumpTable, start: number, end: 
 }
 
 function findTitleTable(
-    code: Section,
-    strings: Section[],
-    sections: Section[],
+    code: MappedSection,
+    strings: MappedSection[],
+    sections: MappedSection[],
     findRange: FindRange,
     findReferences: FindReferences,
     readTable: ReadTable,
@@ -114,7 +116,7 @@ function findTitleTable(
     throw new Error("Could not uniquely identify the Phoenix settings panel titles.");
 }
 
-function visibilityRange(code: Section, findRange: FindRange, start: number, end: number, allowLeaf: boolean) {
+function visibilityRange(code: MappedSection, findRange: FindRange, start: number, end: number, allowLeaf: boolean) {
     const reference = { start: code.address + start, end: code.address + end };
     try {
         return findRange(reference);

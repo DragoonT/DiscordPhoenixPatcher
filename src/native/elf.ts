@@ -1,4 +1,5 @@
-import { type Bytes, text, view } from "./binary.ts";
+import { type Bytes, text, view } from "../shared/binary.ts";
+import type { CodeRange, MappedSection } from "./image.ts";
 
 type LoadSegment = {
     offset: number;
@@ -143,5 +144,66 @@ export function readElf(bytes: Bytes) {
                     (section.type === 4 || section.type === 0x60000002) && (section.flags & 2) !== 0 && section.size
             )
             .map(section => ({ packed: section.type === 0x60000002, data: view(mappedSection(section).bytes) }))
+    };
+}
+
+export function unwindFunctionLookup(elf: ReturnType<typeof readElf>, code: MappedSection) {
+    const table = elf.section(".eh_frame_hdr");
+    const entries = view(table.bytes);
+    const codeEnd = code.address + code.bytes.length;
+    const entrySize = 8;
+
+    // DWARF version 1 with a PC-relative frame pointer and data-relative signed table offsets.
+    if (entries.byteLength < 12 || entries.getUint32(0) !== 0x011b033b) {
+        throw new Error("Unsupported Phoenix host .eh_frame_hdr encoding.");
+    }
+    const count = entries.getUint32(8, true);
+    if (count > (entries.byteLength - 12) / entrySize) {
+        throw new Error("Truncated Phoenix host .eh_frame_hdr.");
+    }
+
+    const frame = elf.section(".eh_frame");
+    const frameData = view(frame.bytes);
+    function startAt(index: number) {
+        return table.address + entries.getInt32(12 + index * entrySize, true);
+    }
+
+    function endAt(index: number, start: number) {
+        const address = table.address + entries.getInt32(16 + index * entrySize, true);
+        const offset = address - frame.address;
+        if (offset < 0 || offset > frameData.byteLength - 16) {
+            throw new Error("Phoenix host function has no .eh_frame record.");
+        }
+        const size = frameData.getUint32(offset, true);
+        const initialLocation = address + 8 + frameData.getInt32(offset + 8, true);
+        const length = frameData.getInt32(offset + 12, true);
+        if (size < 12 || size > frameData.byteLength - offset - 4 || initialLocation !== start || length <= 0) {
+            throw new Error("Unsupported Phoenix host .eh_frame function record.");
+        }
+        return start + length;
+    }
+
+    return (reference: CodeRange, patchSize = 0) => {
+        let low = 0;
+        let high = count;
+        while (low < high) {
+            const middle = Math.floor((low + high) / 2);
+            if (startAt(middle) <= reference.start) {
+                low = middle + 1;
+            } else {
+                high = middle;
+            }
+        }
+
+        const index = low - 1;
+        if (index < 0) {
+            throw new Error("Phoenix host experiment reference has no function boundary.");
+        }
+        const start = startAt(index);
+        const end = endAt(index, start);
+        if (start < code.address || end > codeEnd || reference.end > end || start + patchSize > end) {
+            throw new Error("Phoenix host experiment reference is outside a patchable function.");
+        }
+        return { start, end };
     };
 }

@@ -7,14 +7,14 @@ import { pipeline } from "node:stream/promises";
 import { parseArgs } from "node:util";
 import { createBrotliDecompress } from "node:zlib";
 
-import { desktopFiles, desktopZip } from "../src/lib/desktop/archive.ts";
+import { desktopFiles, desktopZip } from "../src/desktop/archive.ts";
 import {
     type architectures,
     downloadDesktop,
     isArchitecture,
     isPlatform,
     type platforms
-} from "../src/lib/desktop/download.ts";
+} from "../src/desktop/download.ts";
 import { writeArchive } from "./archiveOutput.ts";
 import { createProgressDisplay, trackBytes } from "./progress.ts";
 
@@ -57,6 +57,21 @@ function parseSha256(value: string) {
     throw new Error("--sha256 must be a 64-character hex digest or a sha256-<base64> SRI hash.");
 }
 
+async function openLocalArchive(input: string, platform: string, arch: string, sha256?: string) {
+    const path = resolve(input);
+    const info = await stat(path).catch(() => undefined);
+    if (!info?.isFile()) {
+        throw new Error(`Input archive not found: ${input}`);
+    }
+    const archive = await openAsBlob(path);
+    return {
+        body: archive.stream(),
+        sha256,
+        size: archive.size,
+        filename: `discord-phoenix-${platform}-${arch}.zip`
+    };
+}
+
 async function main() {
     const { values } = parseArgs({
         options: {
@@ -69,7 +84,8 @@ async function main() {
         }
     });
     if (values.help) {
-        console.log(`
+        console.log(
+            `
 Usage: pnpm patch-desktop [--input FILE.distro] [--sha256 HASH] [--platform linux|osx|win] [--architecture x64|arm64] [--output PATH]
 
 Without --input, downloads the latest Phoenix build for this computer's platform and architecture.
@@ -86,9 +102,15 @@ Saves the patched app to a new directory. Use --output FILE.zip to write a ZIP a
         throw new Error("Choose --platform linux|osx|win and --architecture x64|arm64.");
     }
 
-    if (values.input === "") throw new Error("--input cannot be empty");
-    if (values.sha256 === "") throw new Error("--sha256 cannot be empty");
-    if (values.sha256 && !values.input) throw new Error("--sha256 cannot be used without --input");
+    if (values.input === "") {
+        throw new Error("--input cannot be empty");
+    }
+    if (values.sha256 === "") {
+        throw new Error("--sha256 cannot be empty");
+    }
+    if (values.sha256 && !values.input) {
+        throw new Error("--sha256 cannot be used without --input");
+    }
 
     const expectedSha256 = values.sha256 ? parseSha256(values.sha256) : undefined;
     const input = values.input;
@@ -98,20 +120,7 @@ Saves the patched app to a new directory. Use --output FILE.zip to write a ZIP a
             : `Looking up the latest Phoenix desktop build for ${platform} ${arch}…`
     );
     const source = input
-        ? await (async () => {
-            const path = resolve(input);
-            const info = await stat(path).catch(() => undefined);
-            if (!info?.isFile()) {
-                throw new Error(`Input archive not found: ${input}`);
-            }
-            const archive = await openAsBlob(path);
-            return {
-                body: archive.stream(),
-                sha256: expectedSha256,
-                size: archive.size,
-                filename: `discord-phoenix-${platform}-${arch}.zip`
-            };
-        })()
+        ? await openLocalArchive(input, platform, arch, expectedSha256)
         : await downloadDesktop(platform, arch);
 
     const { body, sha256, filename, size } = source;

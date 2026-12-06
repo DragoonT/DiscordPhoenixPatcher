@@ -1,4 +1,4 @@
-import { type Bytes, text, view } from "./binary.ts";
+import { type Bytes, text, view } from "../shared/binary.ts";
 
 export async function patchPhoenix(bytes: Bytes): Promise<boolean> {
     const data = view(bytes);

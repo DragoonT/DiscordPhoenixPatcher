@@ -1,4 +1,5 @@
-import { type Bytes, chunk, chunks, view } from "./binary.ts";
+import { type Bytes, view } from "../shared/binary.ts";
+import { chunk, chunks } from "./chunks.ts";
 import { encodeUtf16, StringPool } from "./string-pool.ts";
 
 const tablePackage = 0x0200;

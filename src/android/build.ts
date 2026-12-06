@@ -1,10 +1,10 @@
-import type { Progress } from "../progress.ts";
+import { MissingPhoenixHostExperimentError, patchPhoenixHost } from "../native/host.ts";
+import type { Progress } from "../shared/progress.ts";
+import { type Entry, pack, readZip, replaceEntry, unpack } from "../shared/zip.ts";
 import { patchPhoenix } from "./dex.ts";
 import { editManifest, validatePackage } from "./manifest.ts";
-import { MissingPhoenixHostExperimentError, patchPhoenixHost } from "./native.ts";
 import { mergeResources } from "./resources.ts";
 import { signApk } from "./sign.ts";
-import { type Entry, pack, readZip, replaceEntry, unpack } from "./zip.ts";
 
 export async function buildApk(
     files: Blob[],

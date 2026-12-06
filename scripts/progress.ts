@@ -1,6 +1,6 @@
 import { stripVTControlCharacters } from "node:util";
 
-import type { Progress } from "../src/lib/progress.ts";
+import type { Progress } from "../src/shared/progress.ts";
 
 export function trackBytes(onProgress: (completed: number) => void, onChunk?: (chunk: Uint8Array) => void) {
     let completed = 0;

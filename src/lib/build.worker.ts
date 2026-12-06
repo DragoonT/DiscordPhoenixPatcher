@@ -1,7 +1,7 @@
-import { buildApk } from "./apk/build.ts";
+import { buildApk } from "../android/build.ts";
+import { latestAlpha, selectedSplits } from "../android/splits.ts";
+import type { Progress } from "../shared/progress.ts";
 import sharedKey from "./browser-signing-key.json";
-import type { Progress } from "./progress.ts";
-import { latestAlpha, selectedSplits } from "./splits.ts";
 
 export interface BuildRequest {
     architecture: string;

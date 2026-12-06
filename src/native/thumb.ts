@@ -1,7 +1,5 @@
-import { type Bytes, view } from "./binary.ts";
-
-type MappedCode = { address: number; bytes: Bytes };
-type CodeRange = { start: number; end: number };
+import { view } from "../shared/binary.ts";
+import type { CodeRange, MappedSection } from "./image.ts";
 
 function literalLoad(code: DataView, offset: number) {
     const instruction = code.getUint16(offset, true);
@@ -26,7 +24,7 @@ function preservesLiteral(instruction: number, register: number) {
     return false;
 }
 
-export function* thumbReferences({ address, bytes }: MappedCode, slots: Set<number>) {
+export function* thumbReferences({ address, bytes }: MappedSection, slots: Set<number>) {
     const code = view(bytes);
     for (let offset = 0; offset <= code.byteLength - 2; offset += 2) {
         const load = literalLoad(code, offset);
@@ -116,7 +114,7 @@ function reachesReference(code: DataView, entry: number, referenceStart: number)
     return false;
 }
 
-export function thumbFunctionLookup(table: MappedCode, text: MappedCode) {
+export function thumbFunctionLookup(table: MappedSection, text: MappedSection) {
     const entries = view(table.bytes);
     const code = view(text.bytes);
     const entrySize = 8;

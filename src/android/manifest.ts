@@ -1,4 +1,5 @@
-import { type Bytes, chunk, chunks, view } from "./binary.ts";
+import { type Bytes, view } from "../shared/binary.ts";
+import { chunk, chunks } from "./chunks.ts";
 import { StringPool } from "./string-pool.ts";
 
 export const defaultPackage = "com.discord.phoenix";

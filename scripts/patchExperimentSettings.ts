@@ -3,8 +3,8 @@ import { link, mkdtemp, open, readFile, realpath, rm, stat, writeFile } from "no
 import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 
-import { readElf } from "../src/lib/apk/elf.ts";
-import { patchExperimentSettings } from "../src/lib/desktop/experiments.ts";
+import { patchExperimentSettings } from "../src/desktop/experiments/settings.ts";
+import { readElf } from "../src/native/elf.ts";
 
 const run = promisify(execFile);
 const squashfsCompressors = new Map([

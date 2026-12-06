@@ -1,11 +1,11 @@
-import { type Bytes, view } from "../apk/binary.ts";
-import type { Section } from "../apk/native.ts";
+import type { MappedSection } from "../../native/image.ts";
+import { type Bytes, view } from "../../shared/binary.ts";
 
 function matches(bytes: Bytes, offset: number, ...expected: number[]) {
     return expected.every((byte, index) => bytes[offset + index] === byte);
 }
 
-export function readX64JumpTable({ address, bytes }: Section, offset: number) {
+export function readX64JumpTable({ address, bytes }: MappedSection, offset: number) {
     if (offset > bytes.length - 16 || (bytes[offset] & 0xfb) !== 0x48 || !matches(bytes, offset + 1, 0x8d)) {
         return;
     }
@@ -55,7 +55,7 @@ export function readX64JumpTable({ address, bytes }: Section, offset: number) {
     };
 }
 
-export function readX64VisibilityDispatch(code: Section, offset: number) {
+export function readX64VisibilityDispatch(code: MappedSection, offset: number) {
     const table = readX64JumpTable(code, offset);
     if (!table || [table.index, table.table, table.target].includes(0)) {
         return;
@@ -95,7 +95,7 @@ export function readX64VisibilityDispatch(code: Section, offset: number) {
     };
 }
 
-function x64ReturnsTrue(code: Section, target: number, functionStart: number) {
+function x64ReturnsTrue(code: MappedSection, target: number, functionStart: number) {
     const { address, bytes } = code;
     const offset = target - address;
     return (

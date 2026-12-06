@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 
-import { downloadDesktop, isArchitecture, isPlatform } from "../../lib/desktop/download.ts";
+import { downloadDesktop, isArchitecture, isPlatform } from "../../desktop/download.ts";
 
 export const prerender = false;
 

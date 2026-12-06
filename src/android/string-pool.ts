@@ -1,4 +1,5 @@
-import { type Bytes, chunk, concat, padded, text, utf8, view } from "./binary.ts";
+import { type Bytes, concat, padded, text, utf8, view } from "../shared/binary.ts";
+import { chunk } from "./chunks.ts";
 
 const noEntry = 0xffffffff;
 const utf16 = new TextDecoder("utf-16le", { ignoreBOM: true });

@@ -1,8 +1,8 @@
 <script lang="ts">
     import { onDestroy } from "svelte";
 
+    import { architectures, platforms } from "../desktop/download.ts";
     import type { DesktopRequest, DesktopMessage } from "../lib/desktop/build.worker.ts";
-    import { architectures, platforms } from "../lib/desktop/download.ts";
     import { saveDownload } from "../lib/saveDownload.ts";
 
     let platform = $state<DesktopRequest["platform"]>("linux");

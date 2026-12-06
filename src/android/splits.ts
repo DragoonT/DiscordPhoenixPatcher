@@ -1,4 +1,4 @@
-import type { Progress } from "./progress.ts";
+import type { Progress } from "../shared/progress.ts";
 
 export const architectures = {
     arm64_v8a: "ARM64 (arm64-v8a)",

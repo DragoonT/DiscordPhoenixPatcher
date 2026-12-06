@@ -1,6 +1,5 @@
-import { type Bytes, text, view } from "./binary.ts";
-
-type CodeRange = { start: number; end: number };
+import { type Bytes, text, view } from "../shared/binary.ts";
+import type { CodeRange } from "./image.ts";
 
 // S_ZEROFILL, S_GB_ZEROFILL and S_THREAD_LOCAL_ZEROFILL have no file contents.
 const zeroFillTypes = new Set([0x1, 0xc, 0x12]);

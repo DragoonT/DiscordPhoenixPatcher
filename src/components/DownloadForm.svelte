@@ -1,13 +1,13 @@
 <script lang="ts">
     import { onDestroy, onMount } from "svelte";
 
-    import { defaultPackage, validatePackage } from "../lib/apk/manifest.ts";
-    import { generateKey } from "../lib/apk/sign.ts";
+    import { defaultPackage, validatePackage } from "../android/manifest.ts";
+    import { generateKey } from "../android/sign.ts";
+    import { architectures, densities, languages } from "../android/splits.ts";
     import { detectAndroidArchitecture } from "../lib/architecture.ts";
     import type { BuildMessage, BuildRequest, SplitProgress } from "../lib/build.worker.ts";
-    import type { Progress } from "../lib/progress.ts";
     import { saveDownload } from "../lib/saveDownload.ts";
-    import { architectures, densities, languages } from "../lib/splits.ts";
+    import type { Progress } from "../shared/progress.ts";
     import DetailsCard from "./DetailsCard.svelte";
 
     const localKeyStorage = "discord-phoenix-patcher-local-signing-key";

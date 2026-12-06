@@ -3,7 +3,7 @@ import { mkdtemp, rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 
-import type { Progress } from "../src/lib/progress.ts";
+import type { Progress } from "../src/shared/progress.ts";
 import { trackBytes } from "./progress.ts";
 
 export async function writeArchive(

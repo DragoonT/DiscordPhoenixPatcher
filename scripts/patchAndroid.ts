@@ -5,11 +5,11 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
-import { buildApk } from "../src/lib/apk/build.ts";
-import { defaultPackage, validatePackage } from "../src/lib/apk/manifest.ts";
-import { generateKey } from "../src/lib/apk/sign.ts";
-import { downloadSplit } from "../src/lib/download.ts";
-import { downloadSplits, latestAlpha, selectedSplits } from "../src/lib/splits.ts";
+import { buildApk } from "../src/android/build.ts";
+import { downloadSplit } from "../src/android/download.ts";
+import { defaultPackage, validatePackage } from "../src/android/manifest.ts";
+import { generateKey } from "../src/android/sign.ts";
+import { downloadSplits, latestAlpha, selectedSplits } from "../src/android/splits.ts";
 import { writeArchive } from "./archiveOutput.ts";
 import { createProgressDisplay } from "./progress.ts";
 

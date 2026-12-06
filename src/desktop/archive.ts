@@ -1,7 +1,7 @@
-import { type Bytes, text } from "../apk/binary.ts";
-import { patchPhoenixHost } from "../apk/native.ts";
-import { compressFile, type Entry, pack, storeFile } from "../apk/zip.ts";
-import type { Progress } from "../progress.ts";
+import { patchPhoenixHost } from "../native/host.ts";
+import { type Bytes, text } from "../shared/binary.ts";
+import type { Progress } from "../shared/progress.ts";
+import { compressFile, type Entry, pack, storeFile } from "../shared/zip.ts";
 import type { architectures, platforms } from "./download.ts";
 
 const executables = {

@@ -1,5 +1,5 @@
-import { desktopZip } from "./archive.ts";
-import type { platforms, architectures } from "./download.ts";
+import { desktopZip } from "../../desktop/archive.ts";
+import type { platforms, architectures } from "../../desktop/download.ts";
 
 export interface DesktopRequest {
     platform: keyof typeof platforms;

@@ -1,5 +1,5 @@
-import { type Bytes, concat, uint32, utf8, view } from "./binary.ts";
-import type { pack } from "./zip.ts";
+import { type Bytes, concat, uint32, utf8, view } from "../shared/binary.ts";
+import type { pack } from "../shared/zip.ts";
 
 const rsa = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" };
 
