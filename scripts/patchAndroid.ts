@@ -11,6 +11,7 @@ import { defaultPackage, validatePackage } from "../src/android/manifest.ts";
 import { generateKey } from "../src/android/sign.ts";
 import { downloadSplits, latestAlpha, selectedSplits } from "../src/android/splits.ts";
 import { writeArchive } from "./lib/archiveOutput.ts";
+import { checkOutput } from "./lib/output.ts";
 import { createProgressDisplay } from "./lib/progress.ts";
 
 const progress = createProgressDisplay();
@@ -61,6 +62,7 @@ async function main() {
             package: { type: "string", default: defaultPackage },
             input: { type: "string" },
             output: { type: "string" },
+            force: { type: "boolean", short: "f", default: false },
             key: { type: "string" },
             help: { type: "boolean", short: "h" }
         }
@@ -73,11 +75,16 @@ async function main() {
 --language en|de
 --package ID       Android application ID (default: ${defaultPackage})
 --input DIRECTORY  Read base.apk and the selected config.*.apk files locally
---output FILE      Destination APK (defaults to the package name plus .apk, replaces existing files)
+--output FILE      Destination APK (defaults to the package name plus .apk)
+--force, -f        Overwrite an existing APK
 --key FILE         Local signing key (created on first use)`);
         return;
     }
     validatePackage(values.package);
+    const output = values.output ?? values.package + ".apk";
+    const destination = resolve(output);
+    checkOutput(destination, values.force);
+
     const splits = selectedSplits(values.architecture, values.density, values.language);
     let files: Blob[];
     if (values.input) {
@@ -93,10 +100,9 @@ async function main() {
     progress.message("Patching and signing the APK…");
     const key = await signingKey(values.key ?? defaultKeyPath());
     const apk = await buildApk(files, values.package, key, progress.update);
-    const output = values.output ?? values.package + ".apk";
     const writeStatus = "Writing the APK";
     progress.message(writeStatus);
-    await writeArchive(apk, resolve(output), writeStatus, progress.update);
+    await writeArchive(apk, destination, values.force, writeStatus, progress.update);
     progress.update({ status: "Android patch complete", completed: 1, total: 1 });
     progress.finish();
     console.log(output);

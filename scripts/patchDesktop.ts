@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { createWriteStream, existsSync, openAsBlob } from "node:fs";
+import { createWriteStream, openAsBlob } from "node:fs";
 import { mkdir, mkdtemp, rename, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -10,12 +10,14 @@ import { createBrotliDecompress } from "node:zlib";
 import { desktopFiles, type DesktopPatchOptions, desktopZip } from "../src/desktop/archive.ts";
 import {
     type architectures,
-    downloadDesktop,
+    downloadDesktopPackage,
+    getDesktopPackage,
     isArchitecture,
     isPlatform,
     type platforms
 } from "../src/desktop/download.ts";
 import { writeArchive } from "./lib/archiveOutput.ts";
+import { checkOutput } from "./lib/output.ts";
 import { createProgressDisplay, trackBytes } from "./lib/progress.ts";
 
 const progress = createProgressDisplay();
@@ -44,6 +46,46 @@ async function extractDesktop(
     }
 }
 
+async function writeDesktopDirectory(
+    tar: Blob,
+    platform: keyof typeof platforms,
+    arch: keyof typeof architectures,
+    destination: string,
+    force: boolean,
+    options: DesktopPatchOptions
+) {
+    const stagingDirectory = await mkdtemp(join(dirname(destination), ".discord-phoenix-"));
+    const staging = join(stagingDirectory, "app");
+    const backup = join(stagingDirectory, "previous");
+    let keepBackup = false;
+    try {
+        await extractDesktop(tar, platform, arch, staging, options);
+        const replacing = checkOutput(destination, force, "directory");
+        if (replacing) {
+            await rename(destination, backup);
+        }
+        try {
+            await rename(staging, destination);
+        } catch (error) {
+            if (replacing) {
+                try {
+                    await rename(backup, destination);
+                } catch (restoreError) {
+                    keepBackup = true;
+                    throw new Error(`Could not replace or restore ${destination}. Previous output is at ${backup}.`, {
+                        cause: new AggregateError([error, restoreError])
+                    });
+                }
+            }
+            throw error;
+        }
+    } finally {
+        if (!keepBackup) {
+            await rm(stagingDirectory, { recursive: true, force: true });
+        }
+    }
+}
+
 function parseSha256(value: string) {
     if (/^[a-f0-9]{64}$/i.test(value)) {
         return value.toLowerCase();
@@ -58,7 +100,7 @@ function parseSha256(value: string) {
     throw new Error("--sha256 must be a 64-character hex digest or a sha256-<base64> SRI hash.");
 }
 
-async function openLocalArchive(input: string, platform: string, arch: string, sha256?: string) {
+async function openLocalArchive(input: string, sha256?: string) {
     const path = resolve(input);
     const info = await stat(path).catch(() => undefined);
     if (!info?.isFile()) {
@@ -68,8 +110,7 @@ async function openLocalArchive(input: string, platform: string, arch: string, s
     return {
         body: archive.stream(),
         sha256,
-        size: archive.size,
-        filename: `discord-phoenix-${platform}-${arch}.zip`
+        size: archive.size
     };
 }
 
@@ -81,6 +122,7 @@ async function main() {
             input: { type: "string" },
             sha256: { type: "string" },
             output: { type: "string" },
+            force: { type: "boolean", short: "f", default: false },
             "no-experiments": { type: "boolean" },
             help: { type: "boolean", short: "h" }
         }
@@ -88,13 +130,14 @@ async function main() {
     if (values.help) {
         console.log(
             `
-Usage: pnpm patch-desktop [--input FILE.distro] [--sha256 HASH] [--platform linux|osx|win] [--architecture x64|arm64] [--output PATH] [--no-experiments]
+Usage: pnpm patch-desktop [--input FILE.distro] [--sha256 HASH] [--platform linux|osx|win] [--architecture x64|arm64] [--output PATH] [--force|-f] [--no-experiments]
 
 Without --input, downloads the latest Phoenix build for this computer's platform and architecture.
 With --input, patches an already downloaded full.distro archive instead, which also works offline.
 --sha256 accepts a hex digest or an SRI hash (sha256-…) and verifies the input archive.
 --no-experiments skips the optional patch that enables Experiments in Settings.
-Saves the patched app to a new directory. Use --output FILE.zip to write a ZIP and replace any existing file at that path.`.trim()
+Saves the patched app to a directory. Use --output FILE.zip to write a ZIP.
+--force, -f replaces the existing output ZIP or the entire output directory.`.trim()
         );
         return;
     }
@@ -108,6 +151,9 @@ Saves the patched app to a new directory. Use --output FILE.zip to write a ZIP a
     if (values.input === "") {
         throw new Error("--input cannot be empty");
     }
+    if (values.output === "") {
+        throw new Error("--output cannot be empty");
+    }
     if (values.sha256 === "") {
         throw new Error("--sha256 cannot be empty");
     }
@@ -117,23 +163,30 @@ Saves the patched app to a new directory. Use --output FILE.zip to write a ZIP a
 
     const expectedSha256 = values.sha256 ? parseSha256(values.sha256) : undefined;
     const input = values.input;
+    let output = values.output;
+    let desktopPackage;
+    if (output === undefined) {
+        if (input) {
+            output = `discord-phoenix-${platform}-${arch}`;
+        } else {
+            progress.message(`Looking up the latest Phoenix desktop build for ${platform} ${arch}…`);
+            desktopPackage = await getDesktopPackage(platform, arch);
+            output = basename(desktopPackage.filename, ".zip");
+        }
+    }
+    const destination = resolve(output);
+    const zip = output.toLowerCase().endsWith(".zip");
+    checkOutput(destination, values.force, zip ? "file" : "directory");
+
     progress.message(
         input
             ? `Patching the existing build for ${platform} ${arch}…`
-            : `Looking up the latest Phoenix desktop build for ${platform} ${arch}…`
+            : `Downloading the Phoenix desktop build for ${platform} ${arch}…`
     );
-    const source = input
-        ? await openLocalArchive(input, platform, arch, expectedSha256)
-        : await downloadDesktop(platform, arch);
+    const { body, sha256, size } = input
+        ? await openLocalArchive(input, expectedSha256)
+        : await downloadDesktopPackage(desktopPackage ?? (await getDesktopPackage(platform, arch)));
 
-    const { body, sha256, filename, size } = source;
-    const output = values.output ?? basename(filename, ".zip");
-    const destination = resolve(output);
-    const zip = output.toLowerCase().endsWith(".zip");
-    if (!zip && existsSync(destination)) {
-        await body.cancel();
-        throw new Error(`Output path already exists: ${output}. Choose a new directory with --output.`);
-    }
     const directory = await mkdtemp(join(tmpdir(), "discord-phoenix-"));
     try {
         const tarPath = join(directory, "full.tar");
@@ -173,17 +226,10 @@ Saves the patched app to a new directory. Use --output FILE.zip to write a ZIP a
             const archive = await desktopZip(tar, platform, arch, options);
             const writeStatus = "Writing the ZIP";
             progress.message(writeStatus);
-            await writeArchive(archive, destination, writeStatus, progress.update);
+            await writeArchive(archive, destination, values.force, writeStatus, progress.update);
         } else {
             progress.message("Patching and extracting the app…");
-            const stagingDirectory = await mkdtemp(join(dirname(destination), ".discord-phoenix-"));
-            try {
-                const staging = join(stagingDirectory, "app");
-                await extractDesktop(tar, platform, arch, staging, options);
-                await rename(staging, destination);
-            } finally {
-                await rm(stagingDirectory, { recursive: true, force: true });
-            }
+            await writeDesktopDirectory(tar, platform, arch, destination, values.force, options);
         }
         progress.update({ status: "Desktop patch complete", completed: 1, total: 1 });
         progress.finish();

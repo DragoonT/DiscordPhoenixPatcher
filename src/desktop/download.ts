@@ -9,7 +9,7 @@ export function isArchitecture(value: string): value is keyof typeof architectur
     return Object.hasOwn(architectures, value);
 }
 
-export async function downloadDesktop(
+export async function getDesktopPackage(
     platform: keyof typeof platforms,
     arch: keyof typeof architectures,
     signal?: AbortSignal
@@ -49,19 +49,40 @@ export async function downloadDesktop(
         throw new Error("Unexpected desktop package URL in Discord's manifest.");
     }
 
+    return {
+        url,
+        sha256: full.package_sha256,
+        size: full.package_size,
+        filename: `discord-phoenix-${version}-${platform}-${arch}.zip`
+    };
+}
+
+export async function downloadDesktopPackage(
+    { url, sha256, size, filename }: Awaited<ReturnType<typeof getDesktopPackage>>,
+    signal?: AbortSignal
+) {
     const download = await fetch(url, { signal, redirect: "manual" });
     if (download.status !== 200 || !download.body) {
         throw new Error(`Discord's desktop package returned HTTP ${download.status}.`);
     }
     const length = download.headers.get("content-length");
-    if (length !== null && Number(length) !== full.package_size) {
+    if (length !== null && Number(length) !== size) {
         await download.body.cancel();
         throw new Error("Discord's desktop package size differs from its manifest.");
     }
     return {
         body: download.body,
-        sha256: full.package_sha256,
-        size: full.package_size,
-        filename: `discord-phoenix-${version}-${platform}-${arch}.zip`
+        sha256,
+        size,
+        filename
     };
+}
+
+export async function downloadDesktop(
+    platform: keyof typeof platforms,
+    arch: keyof typeof architectures,
+    signal?: AbortSignal
+) {
+    const desktopPackage = await getDesktopPackage(platform, arch, signal);
+    return downloadDesktopPackage(desktopPackage, signal);
 }
