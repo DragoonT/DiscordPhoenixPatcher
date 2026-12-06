@@ -1,7 +1,7 @@
 import type { Progress } from "../progress.ts";
 import { patchPhoenix } from "./dex.ts";
 import { editManifest, validatePackage } from "./manifest.ts";
-import { patchPhoenixHost } from "./native.ts";
+import { MissingPhoenixHostExperimentError, patchPhoenixHost } from "./native.ts";
 import { mergeResources } from "./resources.ts";
 import { signApk } from "./sign.ts";
 import { type Entry, pack, readZip, replaceEntry, unpack } from "./zip.ts";
@@ -23,14 +23,22 @@ export async function buildApk(
         throw new Error("This architecture has no Phoenix host.");
     }
     progress({ status: "Patching Phoenix…", completed: 1, total: 4 });
-    for (const entry of hosts) {
-        const bytes = await unpack(entry);
-        try {
-            patchPhoenixHost(bytes, entry.name.split("/")[1]);
-        } catch (error) {
-            throw new Error(`${entry.name}: ${error instanceof Error ? error.message : error}`, { cause: error });
+    for (const host of hosts) {
+        const abi = host.name.split("/")[1];
+        const app = architecture.find(entry => entry.name === `lib/${abi}/libapp.so`);
+        for (const entry of app ? [host, app] : [host]) {
+            const bytes = await unpack(entry);
+            try {
+                patchPhoenixHost(bytes, abi);
+            } catch (error) {
+                if (error instanceof MissingPhoenixHostExperimentError && entry === host && app) {
+                    continue;
+                }
+                throw new Error(`${entry.name}: ${error instanceof Error ? error.message : error}`, { cause: error });
+            }
+            await replaceEntry(entry, bytes, false);
+            break;
         }
-        await replaceEntry(entry, bytes, false);
     }
 
     const output = new Map<string, Entry>();

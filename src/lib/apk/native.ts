@@ -13,6 +13,12 @@ type CodeRange = { start: number; end: number };
 
 const experiment = "2026-11-phoenix-app-access";
 
+export class MissingPhoenixHostExperimentError extends Error {
+    constructor() {
+        super(`Missing Phoenix host experiment ${experiment}.`);
+    }
+}
+
 function experimentSlots(elf: Elf, rodata: Section, relativeType: number | undefined, relocationLimit: number) {
     const name = utf8.encode(experiment);
     const strings = new Set<number>();
@@ -22,7 +28,7 @@ function experimentSlots(elf: Elf, rodata: Section, relativeType: number | undef
         }
     }
     if (!strings.size) {
-        throw new Error(`Missing Phoenix host experiment ${experiment}.`);
+        throw new MissingPhoenixHostExperimentError();
     }
 
     const width = elf.is64Bit ? 8 : 4;
