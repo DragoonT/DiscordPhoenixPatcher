@@ -7,8 +7,10 @@
 
     let platform = $state<DesktopRequest["platform"]>("linux");
     let arch = $state<DesktopRequest["arch"]>("x64");
+    let experiments = $state(true);
     let status = $state("");
     let error = $state("");
+    let warnings = $state<string[]>([]);
     let download = $state<{ url: string; filename: string }>();
     let worker: Worker | undefined;
 
@@ -28,12 +30,17 @@
             download = undefined;
         }
         error = "";
+        warnings = [];
         status = "Downloading the desktop app…";
         try {
             worker = new Worker(new URL("../workers/desktop.worker.ts", import.meta.url), { type: "module" });
             worker.onmessage = ({ data }: MessageEvent<DesktopMessage>) => {
                 if ("status" in data) {
                     status = data.status;
+                    return;
+                }
+                if ("warning" in data) {
+                    warnings.push(data.warning);
                     return;
                 }
                 finish();
@@ -47,7 +54,7 @@
                 error = event.message || "The desktop download worker stopped.";
                 finish();
             };
-            worker.postMessage({ platform, arch } satisfies DesktopRequest);
+            worker.postMessage({ platform, arch, experiments } satisfies DesktopRequest);
         } catch (cause) {
             error = cause instanceof Error ? cause.message : "Could not start the desktop download.";
             finish();
@@ -82,6 +89,11 @@
         </label>
     </div>
 
+    <label class="experiments-option">
+        <input type="checkbox" bind:checked={experiments} disabled={!!status} />
+        Enable Discord Experiments
+    </label>
+
     <div>
         <p>
             Once you downloaded the zip, extract it to a place you can easily access. Make sure to keep all files
@@ -111,12 +123,20 @@
     {#if error}
         <small role="alert">{error}</small>
     {/if}
+    {#each warnings as warning}
+        <small role="status">{warning}</small>
+    {/each}
     {#if download}
         <a href={download.url} download={download.filename}>Save {download.filename}</a>
     {/if}
 </form>
 
 <style>
+    .experiments-option {
+        display: flex;
+        align-items: center;
+    }
+
     small {
         overflow-wrap: anywhere;
     }

@@ -28,6 +28,8 @@ Run the following command. Once done, it will print the folder containing the bu
 node scripts/patchDesktop.ts
 ```
 
+The desktop patcher enables Experiments in Settings by default. Uncheck the option on the website or pass `--no-experiments` in the CLI to skip it. If the Experiments patch fails, the build continues and shows a warning.
+
 | Platform | Executable inside the output directory |
 | -------- | -------------------------------------- |
 | Linux    | `DiscordDevelopment`                   |

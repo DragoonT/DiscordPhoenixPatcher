@@ -7,7 +7,7 @@ import { pipeline } from "node:stream/promises";
 import { parseArgs } from "node:util";
 import { createBrotliDecompress } from "node:zlib";
 
-import { desktopFiles, desktopZip } from "../src/desktop/archive.ts";
+import { desktopFiles, type DesktopPatchOptions, desktopZip } from "../src/desktop/archive.ts";
 import {
     type architectures,
     downloadDesktop,
@@ -24,10 +24,11 @@ async function extractDesktop(
     tar: Blob,
     platform: keyof typeof platforms,
     arch: keyof typeof architectures,
-    directory: string
+    directory: string,
+    options: DesktopPatchOptions
 ) {
     const total = tar.size;
-    for await (const { name, file, permissions, start } of desktopFiles(tar, platform, arch, progress.update)) {
+    for await (const { name, file, permissions, start } of desktopFiles(tar, platform, arch, options)) {
         const parts = name.split("/");
         if (process.platform === "win32" && parts.some(part => /[ .]$/.test(part))) {
             throw new Error(`Invalid Windows file path: ${name}`);
@@ -80,17 +81,19 @@ async function main() {
             input: { type: "string" },
             sha256: { type: "string" },
             output: { type: "string" },
+            "no-experiments": { type: "boolean" },
             help: { type: "boolean", short: "h" }
         }
     });
     if (values.help) {
         console.log(
             `
-Usage: pnpm patch-desktop [--input FILE.distro] [--sha256 HASH] [--platform linux|osx|win] [--architecture x64|arm64] [--output PATH]
+Usage: pnpm patch-desktop [--input FILE.distro] [--sha256 HASH] [--platform linux|osx|win] [--architecture x64|arm64] [--output PATH] [--no-experiments]
 
 Without --input, downloads the latest Phoenix build for this computer's platform and architecture.
 With --input, patches an already downloaded full.distro archive instead, which also works offline.
 --sha256 accepts a hex digest or an SRI hash (sha256-…) and verifies the input archive.
+--no-experiments skips the optional patch that enables Experiments in Settings.
 Saves the patched app to a new directory. Use --output FILE.zip to write a ZIP and replace any existing file at that path.`.trim()
         );
         return;
@@ -157,9 +160,17 @@ Saves the patched app to a new directory. Use --output FILE.zip to write a ZIP a
         }
 
         const tar = await openAsBlob(tarPath);
+        const options: DesktopPatchOptions = {
+            experiments: !values["no-experiments"],
+            onProgress: progress.update,
+            onWarning(message) {
+                progress.clear();
+                console.warn(message);
+            }
+        };
         if (zip) {
             progress.message("Patching and compressing the app…");
-            const archive = await desktopZip(tar, platform, arch, { onProgress: progress.update });
+            const archive = await desktopZip(tar, platform, arch, options);
             const writeStatus = "Writing the ZIP";
             progress.message(writeStatus);
             await writeArchive(archive, destination, writeStatus, progress.update);
@@ -168,7 +179,7 @@ Saves the patched app to a new directory. Use --output FILE.zip to write a ZIP a
             const stagingDirectory = await mkdtemp(join(dirname(destination), ".discord-phoenix-"));
             try {
                 const staging = join(stagingDirectory, "app");
-                await extractDesktop(tar, platform, arch, staging);
+                await extractDesktop(tar, platform, arch, staging, options);
                 await rename(staging, destination);
             } finally {
                 await rm(stagingDirectory, { recursive: true, force: true });

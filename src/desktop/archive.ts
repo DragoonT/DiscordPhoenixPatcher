@@ -3,6 +3,7 @@ import { type Bytes, text } from "../shared/binary.ts";
 import type { Progress } from "../shared/progress.ts";
 import { compressFile, type Entry, pack, storeFile } from "../shared/zip.ts";
 import type { architectures, platforms } from "./download.ts";
+import { patchExperimentSettings } from "./experiments/settings.ts";
 
 const executables = {
     linux: ["bin/DiscordDevelopment", "bin/discord-phoenix"],
@@ -14,6 +15,12 @@ const hostAbi = {
     x64: "x86_64",
     arm64: "arm64-v8a"
 };
+
+export interface DesktopPatchOptions {
+    experiments?: boolean;
+    onProgress?: (progress: Progress) => void;
+    onWarning?: (message: string) => void;
+}
 
 function readTar(reader: ReadableStreamDefaultReader<Bytes>) {
     let remaining: Bytes | undefined;
@@ -92,7 +99,7 @@ export async function* desktopFiles(
     tar: Blob | ReadableStream<Bytes>,
     platform: keyof typeof platforms,
     arch: keyof typeof architectures,
-    onProgress?: (progress: Progress) => void
+    { experiments = true, onProgress, onWarning }: DesktopPatchOptions = {}
 ) {
     const executablePaths = executables[platform];
     const names = new Set<string>();
@@ -145,6 +152,15 @@ export async function* desktopFiles(
                 onProgress?.({ status: `Patching ${name}`, completed: start, total });
                 const bytes = await input.readBytes(size);
                 patchPhoenixHost(bytes, hostAbi[arch]);
+                if (experiments) {
+                    onProgress?.({ status: "Patching Experiments settings…", completed: start, total });
+                    try {
+                        patchExperimentSettings(bytes);
+                    } catch (error) {
+                        const reason = error instanceof Error ? error.message : String(error);
+                        onWarning?.(`Could not enable Experiments in ${name}. ${reason}`);
+                    }
+                }
                 let position = 0;
                 file = new ReadableStream({
                     pull(controller) {
@@ -181,17 +197,12 @@ export async function desktopZip(
     tar: Blob | ReadableStream<Bytes>,
     platform: keyof typeof platforms,
     arch: keyof typeof architectures,
-    {
-        compress = true,
-        onProgress
-    }: {
-        compress?: boolean;
-        onProgress?: (progress: Progress) => void;
-    } = {}
+    { compress = true, ...options }: DesktopPatchOptions & { compress?: boolean } = {}
 ) {
+    const { onProgress } = options;
     const entries: Entry[] = [];
     const total = tar instanceof Blob ? tar.size : 0;
-    for await (const { name, file, permissions, start } of desktopFiles(tar, platform, arch, onProgress)) {
+    for await (const { name, file, permissions, start } of desktopFiles(tar, platform, arch, options)) {
         const status = compress ? `Compressing ${name}` : `Adding ${name} to the ZIP`;
         onProgress?.({ status, completed: start, total });
         const unixMode = 0o100000 | permissions;

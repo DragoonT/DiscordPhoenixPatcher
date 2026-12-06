@@ -4,9 +4,14 @@ import type { platforms, architectures } from "../../desktop/download.ts";
 export interface DesktopRequest {
     platform: keyof typeof platforms;
     arch: keyof typeof architectures;
+    experiments: boolean;
 }
 
-export type DesktopMessage = { status: string } | { error: string } | { zip: Blob; filename: string };
+export type DesktopMessage =
+    | { status: string }
+    | { warning: string }
+    | { error: string }
+    | { zip: Blob; filename: string };
 
 self.onmessage = async ({ data }: MessageEvent<DesktopRequest>) => {
     try {
@@ -24,8 +29,12 @@ self.onmessage = async ({ data }: MessageEvent<DesktopRequest>) => {
         }
         const zip = await desktopZip(response.body, data.platform, data.arch, {
             compress: false,
+            experiments: data.experiments,
             onProgress: ({ status }) => {
                 self.postMessage({ status } satisfies DesktopMessage);
+            },
+            onWarning: warning => {
+                self.postMessage({ warning } satisfies DesktopMessage);
             }
         });
         self.postMessage({ zip, filename } satisfies DesktopMessage);
