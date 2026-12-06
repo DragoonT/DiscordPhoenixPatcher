@@ -1,4 +1,4 @@
-import type { architectures } from "../android/splits.ts";
+import type { architectures } from "../../android/splits.ts";
 
 interface BrowserNavigator extends Navigator {
     userAgentData?: {

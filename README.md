@@ -9,6 +9,7 @@ It downloads Phoenix from Discord's server, then applies a patch to remove the a
 You can use the live instance at https://discord-phoenix-patcher.vendicated.workers.dev/
 
 Or run it yourself with
+
 ```sh
 pnpm dev
 ```
@@ -46,3 +47,12 @@ Run the following command. Adjust the architecture, density, package name, and o
 ```sh
 node scripts/patchAndroid.ts --architecture arm64_v8a --density xxhdpi --language en --package com.discord.phoenix --output phoenix.apk
 ```
+
+## Source layout
+
+- `src/android/` handles split APK downloads, merging, and signing.
+- `src/desktop/` handles desktop distributions and experiment settings.
+- `src/native/` reads and patches native executables across platforms.
+- `src/shared/` contains byte operations, ZIP handling, and the progress type used by both patchers.
+- `src/web/` contains the Astro pages and API routes, Svelte components, browser helpers, and build workers.
+- `scripts/` contains the CLI entry points. Their Node.js helpers, including AppImage handling, live in `scripts/lib/`.

@@ -1,9 +1,9 @@
 <script lang="ts">
     import { onDestroy } from "svelte";
 
-    import { architectures, platforms } from "../desktop/download.ts";
-    import type { DesktopRequest, DesktopMessage } from "../lib/desktop/build.worker.ts";
-    import { saveDownload } from "../lib/saveDownload.ts";
+    import { architectures, platforms } from "../../desktop/download.ts";
+    import { saveDownload } from "../browser/saveDownload.ts";
+    import type { DesktopRequest, DesktopMessage } from "../workers/desktop.worker.ts";
 
     let platform = $state<DesktopRequest["platform"]>("linux");
     let arch = $state<DesktopRequest["arch"]>("x64");
@@ -30,7 +30,7 @@
         error = "";
         status = "Downloading the desktop app…";
         try {
-            worker = new Worker(new URL("../lib/desktop/build.worker.ts", import.meta.url), { type: "module" });
+            worker = new Worker(new URL("../workers/desktop.worker.ts", import.meta.url), { type: "module" });
             worker.onmessage = ({ data }: MessageEvent<DesktopMessage>) => {
                 if ("status" in data) {
                     status = data.status;

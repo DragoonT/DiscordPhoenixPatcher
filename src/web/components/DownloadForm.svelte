@@ -1,13 +1,13 @@
 <script lang="ts">
     import { onDestroy, onMount } from "svelte";
 
-    import { defaultPackage, validatePackage } from "../android/manifest.ts";
-    import { generateKey } from "../android/sign.ts";
-    import { architectures, densities, languages } from "../android/splits.ts";
-    import { detectAndroidArchitecture } from "../lib/architecture.ts";
-    import type { BuildMessage, BuildRequest, SplitProgress } from "../lib/build.worker.ts";
-    import { saveDownload } from "../lib/saveDownload.ts";
-    import type { Progress } from "../shared/progress.ts";
+    import { defaultPackage, validatePackage } from "../../android/manifest.ts";
+    import { generateKey } from "../../android/sign.ts";
+    import { architectures, densities, languages } from "../../android/splits.ts";
+    import type { Progress } from "../../shared/progress.ts";
+    import { detectAndroidArchitecture } from "../browser/architecture.ts";
+    import { saveDownload } from "../browser/saveDownload.ts";
+    import type { BuildMessage, BuildRequest, SplitProgress } from "../workers/android.worker.ts";
     import DetailsCard from "./DetailsCard.svelte";
 
     const localKeyStorage = "discord-phoenix-patcher-local-signing-key";
@@ -90,7 +90,7 @@
             const savedKey = readLocalKey();
             usingLocalKey = savedKey !== null;
             const key: JsonWebKey | undefined = savedKey === null ? undefined : JSON.parse(savedKey);
-            worker = new Worker(new URL("../lib/build.worker.ts", import.meta.url), { type: "module" });
+            worker = new Worker(new URL("../workers/android.worker.ts", import.meta.url), { type: "module" });
             worker.onmessage = ({ data }: MessageEvent<BuildMessage>) => {
                 if ("downloads" in data) {
                     downloads = data.downloads;
