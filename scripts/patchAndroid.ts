@@ -10,8 +10,8 @@ import { downloadSplit } from "../src/android/download.ts";
 import { defaultPackage, validatePackage } from "../src/android/manifest.ts";
 import { generateKey } from "../src/android/sign.ts";
 import { downloadSplits, latestAlpha, selectedSplits } from "../src/android/splits.ts";
-import { writeArchive } from "./archiveOutput.ts";
-import { createProgressDisplay } from "./progress.ts";
+import { writeArchive } from "./lib/archiveOutput.ts";
+import { createProgressDisplay } from "./lib/progress.ts";
 
 const progress = createProgressDisplay();
 

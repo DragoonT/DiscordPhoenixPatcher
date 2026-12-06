@@ -15,8 +15,8 @@ import {
     isPlatform,
     type platforms
 } from "../src/desktop/download.ts";
-import { writeArchive } from "./archiveOutput.ts";
-import { createProgressDisplay, trackBytes } from "./progress.ts";
+import { writeArchive } from "./lib/archiveOutput.ts";
+import { createProgressDisplay, trackBytes } from "./lib/progress.ts";
 
 const progress = createProgressDisplay();
 
