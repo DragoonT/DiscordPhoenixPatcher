@@ -42,6 +42,14 @@ To patch an already downloaded `full.distro` instead of downloading it again (wo
 node scripts/patchDesktop.ts --input full.distro --sha256 sha256-... --output discord-phoenix
 ```
 
+### Enabling Experiments
+
+You can also just enable experiments without patching the gate. This is useful if you already have Phoenix access and just want to enable Experiments.
+
+```sh
+node scripts/patchExperimentSettings.ts ./DiscordPhoenix.AppImage ./output
+```
+
 ### Building for Android
 
 Run the following command. Adjust the architecture, density, package name, and output file as needed.
@@ -50,11 +58,3 @@ Run the following command. Adjust the architecture, density, package name, and o
 node scripts/patchAndroid.ts --architecture arm64_v8a --density xxhdpi --language en --package com.discord.phoenix --output phoenix.apk
 ```
 
-## Source layout
-
-- `src/android/` handles split APK downloads, merging, and signing.
-- `src/desktop/` handles desktop distributions and experiment settings.
-- `src/native/` reads and patches native executables across platforms.
-- `src/shared/` contains byte operations, ZIP handling, and the progress type used by both patchers.
-- `src/web/` contains the Astro pages and API routes, Svelte components, browser helpers, and build workers.
-- `scripts/` contains the CLI entry points. Their Node.js helpers, including AppImage handling, live in `scripts/lib/`.
