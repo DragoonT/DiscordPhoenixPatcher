@@ -6,3 +6,4 @@ phoenix.apk
 worker-configuration.d.ts
 AGENTS.override.md
 /discord-phoenix-*
+.env
