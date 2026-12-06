@@ -7,6 +7,17 @@ export function view(bytes: Bytes) {
     return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 }
 
+export function* byteSequenceOffsets(bytes: Bytes, sequence: Bytes) {
+    if (!sequence.length) {
+        return;
+    }
+    for (let offset = bytes.indexOf(sequence[0]); offset >= 0; offset = bytes.indexOf(sequence[0], offset + 1)) {
+        if (sequence.every((byte, index) => bytes[offset + index] === byte)) {
+            yield offset;
+        }
+    }
+}
+
 export function concat(...parts: Bytes[]): Bytes {
     const result = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
     let offset = 0;

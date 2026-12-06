@@ -147,7 +147,7 @@ export function readPe(bytes: Bytes) {
             throw new Error("Cyclic x64 unwind chain.");
         }
 
-        return (reference: CodeRange, patchSize: number) => {
+        return (reference: CodeRange, patchSize = 0) => {
             const rva = reference.start - imageBase;
             let low = 0;
             let high = count;
@@ -177,7 +177,7 @@ export function readPe(bytes: Bytes) {
             if (start < code.address || imageBase + end > codeEnd || begin + patchSize > end) {
                 throw new Error("Phoenix host experiment reference is outside a patchable function.");
             }
-            return start - code.address;
+            return { start, end: imageBase + end };
         };
     }
 

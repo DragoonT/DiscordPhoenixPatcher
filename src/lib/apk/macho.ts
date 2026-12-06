@@ -122,7 +122,7 @@ export function readMachO(bytes: Bytes) {
         }
         const codeEnd = code.address + code.bytes.length;
 
-        return (reference: CodeRange, patchSize: number) => {
+        return (reference: CodeRange, patchSize = 0) => {
             let low = 0;
             let high = starts.length;
             while (low < high) {
@@ -143,7 +143,7 @@ export function readMachO(bytes: Bytes) {
             if (start < code.address || reference.end > end || start + patchSize > end) {
                 throw new Error("Phoenix host experiment reference is outside a patchable function.");
             }
-            return start - code.address;
+            return { start, end };
         };
     }
 

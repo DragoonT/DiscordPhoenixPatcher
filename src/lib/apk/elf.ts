@@ -132,6 +132,7 @@ export function readElf(bytes: Bytes) {
     return {
         machine: data.getUint16(18, true),
         is64Bit,
+        sectionTableEnd: sectionTable + sectionStride * sectionCount,
         section,
         dataSegments: loads
             .filter(load => !load.executable)

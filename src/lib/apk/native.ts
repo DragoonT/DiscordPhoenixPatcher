@@ -1,4 +1,4 @@
-import { type Bytes, utf8, view } from "./binary.ts";
+import { type Bytes, byteSequenceOffsets, utf8, view } from "./binary.ts";
 import { relativeRelocations } from "./elf-relocations.ts";
 import { readElf } from "./elf.ts";
 import { readMachO } from "./macho.ts";
@@ -8,7 +8,7 @@ import { readPe } from "./pe.ts";
 type Elf = Pick<ReturnType<typeof readElf>, "is64Bit" | "dataSegments" | "relocations"> & {
     decodePointer?: (value: bigint) => number;
 };
-type Section = ReturnType<ReturnType<typeof readElf>["section"]>;
+export type Section = ReturnType<ReturnType<typeof readElf>["section"]>;
 type CodeRange = { start: number; end: number };
 
 const experiment = "2026-11-phoenix-app-access";
@@ -22,10 +22,8 @@ export class MissingPhoenixHostExperimentError extends Error {
 function experimentSlots(elf: Elf, rodata: Section, relativeType: number | undefined, relocationLimit: number) {
     const name = utf8.encode(experiment);
     const strings = new Set<number>();
-    for (let index = rodata.bytes.indexOf(name[0]); index >= 0; index = rodata.bytes.indexOf(name[0], index + 1)) {
-        if (name.every((byte, offset) => rodata.bytes[index + offset] === byte)) {
-            strings.add(rodata.address + index);
-        }
+    for (const offset of byteSequenceOffsets(rodata.bytes, name)) {
+        strings.add(rodata.address + offset);
     }
     if (!strings.size) {
         throw new MissingPhoenixHostExperimentError();
@@ -82,7 +80,13 @@ function experimentSlots(elf: Elf, rodata: Section, relativeType: number | undef
     return slots;
 }
 
-function* arm64References({ address, bytes }: Section, slots: Set<number>) {
+export function arm64PcRelativeAddress(instruction: number, pc: number) {
+    const immediate = ((instruction >>> 5) & 0x7ffff) * 4 + ((instruction >>> 29) & 3);
+    const displacement = (immediate << 11) >> 11;
+    return instruction >>> 31 ? pc - (pc % 4096) + displacement * 4096 : pc + displacement;
+}
+
+export function* arm64References({ address, bytes }: Section, slots: Set<number>) {
     const code = view(bytes);
     for (let offset = 0; offset <= code.byteLength - 8; offset += 4) {
         const instruction = code.getUint32(offset, true);
@@ -91,9 +95,8 @@ function* arm64References({ address, bytes }: Section, slots: Set<number>) {
         }
 
         // ADRP forms the page address. A nearby ADD or LDR supplies the offset.
-        const immediate = ((instruction >>> 5) & 0x7ffff) * 4 + ((instruction >>> 29) & 3);
         const pc = address + offset;
-        const page = pc - (pc % 4096) + ((immediate << 11) >> 11) * 4096;
+        const page = arm64PcRelativeAddress(instruction, pc);
         const register = instruction & 31;
         const end = Math.min(offset + 16, code.byteLength - 4);
         for (let next = offset + 4; next <= end; next += 4) {
@@ -104,18 +107,16 @@ function* arm64References({ address, bytes }: Section, slots: Set<number>) {
 
             const displacement = (partner >>> 10) & 0xfff;
             const opcode = (partner & 0xffc00000) >>> 0;
-            if (
-                (opcode === 0x91000000 && slots.has(page + displacement)) ||
-                (opcode === 0xf9400000 && slots.has(page + displacement * 8))
-            ) {
-                yield { start: pc, end: address + next + 4 };
+            const target = page + (opcode === 0xf9400000 ? displacement * 8 : displacement);
+            if ((opcode === 0x91000000 || opcode === 0xf9400000) && slots.has(target)) {
+                yield { start: pc, end: address + next + 4, target };
                 break;
             }
         }
     }
 }
 
-function* x64References({ address, bytes }: Section, slots: Set<number>) {
+export function* x64References({ address, bytes }: Section, slots: Set<number>) {
     const code = view(bytes);
     for (const opcode of [0x8b, 0x8d]) {
         for (
@@ -130,14 +131,15 @@ function* x64References({ address, bytes }: Section, slots: Set<number>) {
 
             // RIP-relative MOV or LEA addresses are based on the next instruction.
             const pc = address + index - 1;
-            if (slots.has(pc + 7 + code.getInt32(index + 2, true))) {
-                yield { start: pc, end: pc + 7 };
+            const target = pc + 7 + code.getInt32(index + 2, true);
+            if (slots.has(target)) {
+                yield { start: pc, end: pc + 7, target };
             }
         }
     }
 }
 
-function unwindFunctionLookup(elf: ReturnType<typeof readElf>, code: Section) {
+export function unwindFunctionLookup(elf: ReturnType<typeof readElf>, code: Section) {
     const table = elf.section(".eh_frame_hdr");
     const entries = view(table.bytes);
     const codeEnd = code.address + code.bytes.length;
@@ -173,7 +175,7 @@ function unwindFunctionLookup(elf: ReturnType<typeof readElf>, code: Section) {
         return start + length;
     }
 
-    return (reference: CodeRange, patchSize: number) => {
+    return (reference: CodeRange, patchSize = 0) => {
         let low = 0;
         let high = count;
         while (low < high) {
@@ -194,7 +196,7 @@ function unwindFunctionLookup(elf: ReturnType<typeof readElf>, code: Section) {
         if (start < code.address || end > codeEnd || reference.end > end || start + patchSize > end) {
             throw new Error("Phoenix host experiment reference is outside a patchable function.");
         }
-        return start - code.address;
+        return { start, end };
     };
 }
 
@@ -237,43 +239,50 @@ const patches = new Map([
     ]
 ]);
 
+export function readNativeImage(bytes: Bytes) {
+    if (bytes[0] === 0x4d && bytes[1] === 0x5a) {
+        return { format: "PE" as const, image: readPe(bytes), text: ".text", constants: ".rdata" };
+    }
+    if (bytes.length >= 4 && view(bytes).getUint32(0, true) === 0xfeedfacf) {
+        return {
+            format: "Mach-O" as const,
+            image: readMachO(bytes),
+            text: "__TEXT,__text",
+            constants: "__TEXT,__const"
+        };
+    }
+    return { format: "ELF" as const, image: readElf(bytes), text: ".text", constants: ".rodata" };
+}
+
 export function patchPhoenixHost(bytes: Bytes, abi: string) {
     const patch = patches.get(abi);
     if (!patch) {
         throw new Error("Unsupported Phoenix host architecture: " + abi);
     }
 
-    let code: Section;
+    const { format, image, text, constants } = readNativeImage(bytes);
+    const machine = format === "PE" ? patch.peMachine : format === "Mach-O" ? patch.machOMachine : patch.machine;
+    if (image.machine !== machine || image.is64Bit !== patch.is64Bit) {
+        throw new Error(`Phoenix host ${format} architecture does not match ${abi}.`);
+    }
+
+    const code = image.section(text, true);
+    const rodata = image.section(constants);
     let slots: Set<number>;
     let findFunction: (reference: CodeRange, patchSize: number) => number;
-    if (bytes[0] === 0x4d && bytes[1] === 0x5a) {
-        const pe = readPe(bytes);
-        if (pe.machine !== patch.peMachine) {
-            throw new Error("Phoenix host PE architecture does not match " + abi + ".");
-        }
-        code = pe.section(".text", true);
-        // PE stores absolute pointers in the image, so no relocation addends are needed.
-        slots = experimentSlots({ ...pe, relocations: [] }, pe.section(".rdata"), undefined, 0);
-        findFunction = pe.functionLookup(code);
-    } else if (view(bytes).getUint32(0, true) === 0xfeedfacf) {
-        const macho = readMachO(bytes);
-        if (macho.machine !== patch.machOMachine) {
-            throw new Error("Phoenix host Mach-O architecture does not match " + abi + ".");
-        }
-        code = macho.section("__TEXT,__text", true);
-        slots = experimentSlots({ ...macho, relocations: [] }, macho.section("__TEXT,__const"), undefined, 0);
-        findFunction = macho.functionLookup(code);
+    if (format !== "ELF") {
+        slots = experimentSlots({ ...image, relocations: [] }, rodata, undefined, 0);
+        const findRange = image.functionLookup(code);
+        findFunction = (reference, patchSize) => findRange(reference, patchSize).start - code.address;
     } else {
-        const elf = readElf(bytes);
-        if (elf.machine !== patch.machine || elf.is64Bit !== patch.is64Bit) {
-            throw new Error("Phoenix host ELF architecture does not match " + abi + ".");
-        }
-        code = elf.section(".text", true);
         // Bound packed relocations to one entry per four bytes of the host file.
-        slots = experimentSlots(elf, elf.section(".rodata"), patch.relativeType, Math.floor(bytes.byteLength / 4));
-        findFunction = elf.is64Bit
-            ? unwindFunctionLookup(elf, code)
-            : thumbFunctionLookup(elf.section(".ARM.exidx"), code);
+        slots = experimentSlots(image, rodata, patch.relativeType, Math.floor(bytes.byteLength / 4));
+        if (image.is64Bit) {
+            const findRange = unwindFunctionLookup(image, code);
+            findFunction = (reference, patchSize) => findRange(reference, patchSize).start - code.address;
+        } else {
+            findFunction = thumbFunctionLookup(image.section(".ARM.exidx"), code);
+        }
     }
     let evaluator: number | undefined;
     for (const reference of patch.references(code, slots)) {
