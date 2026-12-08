@@ -168,7 +168,31 @@ export function patchPhoenixHost(bytes: Bytes, abi: string) {
         const host = { ...image, relocations: [] };
         slotsFor = experiment => experimentSlots(host, rodata, undefined, 0, experiment);
         const findRange = image.functionLookup(code);
-        findFunction = (reference, patchSize) => findRange(reference, patchSize).start - code.address;
+        findFunction = (reference, patchSize) => {
+            try {
+                return findRange(reference, patchSize).start - code.address;
+            } catch (error) {
+                if (format !== "PE" || !(error instanceof Error) || !error.message.includes("no function boundary")) {
+                    throw error;
+                }
+                // Tiny PE leaf stubs (lea + jmp) have no unwind record. Bound them by int3 padding.
+                const bytes = code.bytes;
+                const ref = reference.start - code.address;
+                const refEnd = reference.end - code.address;
+                let begin = ref;
+                while (begin > 0 && ref - begin < 64 && bytes[begin - 1] !== 0xcc) {
+                    begin--;
+                }
+                let end = refEnd;
+                while (end < bytes.length && end - refEnd < 64 && bytes[end] !== 0xcc) {
+                    end++;
+                }
+                if ((begin > 0 && bytes[begin - 1] !== 0xcc) || bytes[end] !== 0xcc || end - begin < patchSize) {
+                    throw error;
+                }
+                return begin;
+            }
+        };
     } else {
         // Bound packed relocations to one entry per four bytes of the host file.
         const relocationLimit = Math.floor(bytes.byteLength / 4);
