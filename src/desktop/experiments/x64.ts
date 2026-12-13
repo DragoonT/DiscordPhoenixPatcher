@@ -62,6 +62,7 @@ export function readX64VisibilityDispatch(code: MappedSection, offset: number) {
     }
 
     // MOV AL, 1; LEA index, [panel - first]; CMP index, limit; JA default
+    // Newer builds zero-extend the panel byte instead of preloading AL.
     const { bytes } = code;
     const compare = offset - 5;
     const index = table.index & 7;
@@ -72,9 +73,11 @@ export function readX64VisibilityDispatch(code: MappedSection, offset: number) {
     const displacement = bytes[lea + extendedIndex + 2];
     const firstPanel = -((displacement << 24) >> 24);
     const limit = bytes[compare + 2];
+    const knownOne = matches(bytes, start, 0xb0, 0x01);
+    const byteLoad = matches(bytes, lea - 4, 0x40, 0x0f, 0xb6) || matches(bytes, lea - 4, 0x0f, 0xb6);
     if (
         start < 0 ||
-        !matches(bytes, start, 0xb0, 0x01) ||
+        (!knownOne && !byteLoad) ||
         (extendedIndex && (bytes[lea] !== 0x44 || bytes[compare - 1] !== 0x41)) ||
         !matches(bytes, lea + extendedIndex, 0x8d) ||
         (operand & 0xf8) !== (0x40 | (index << 3)) ||
@@ -100,6 +103,7 @@ function x64ReturnsTrue(code: MappedSection, target: number, functionStart: numb
     const offset = target - address;
     return (
         bytes[offset] === 0xc3 ||
+        matches(bytes, offset, 0xb0, 0x01, 0xc3) ||
         (matches(bytes, functionStart - address, 0x55, 0x48, 0x89, 0xe5) && matches(bytes, offset, 0x5d, 0xc3))
     );
 }
