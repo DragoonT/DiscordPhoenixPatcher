@@ -86,7 +86,7 @@ export function readX64VisibilityDispatch(code: MappedSection, offset: number) {
         limit > 0x7f ||
         !matches(bytes, compare, 0x83, 0xf8 | index, limit, 0x77)
     ) {
-        return;
+        return readSplitVisibilityDispatch(code, offset, table);
     }
 
     return {
@@ -95,6 +95,41 @@ export function readX64VisibilityDispatch(code: MappedSection, offset: number) {
         firstPanel,
         count: limit + 1,
         visibleTarget: (range: { start: number }) => (target: number) => x64ReturnsTrue(code, target, range.start)
+    };
+}
+
+function readSplitVisibilityDispatch(
+    code: MappedSection,
+    offset: number,
+    table: NonNullable<ReturnType<typeof readX64JumpTable>>
+) {
+    if (offset < 49 || table.index !== 1) {
+        return;
+    }
+
+    const { bytes } = code;
+    const start = offset - 13;
+    const count = bytes[offset - 3] + 1;
+    const firstPanel = (bytes[offset - 6] << 24) >> 24;
+    const otherTable = readX64JumpTable(code, offset - 31);
+    // The Windows leaf function selects between adjacent tables based on a settings context bit.
+    if (
+        !matches(bytes, offset - 49, 0xf6, 0xc2, 0x01, 0x74, 0x1f) ||
+        !matches(bytes, start, 0x44, 0x0f, 0xb6, 0xc9, 0x41, 0x8d, 0x49) ||
+        !matches(bytes, offset - 5, 0x83, 0xf9, count - 1, 0x77) ||
+        firstPanel >= 0 ||
+        count > 128 ||
+        otherTable?.address !== table.address + count * table.entrySize
+    ) {
+        return;
+    }
+
+    return {
+        ...table,
+        start,
+        firstPanel: -firstPanel,
+        count,
+        visibleTarget: () => (target: number) => matches(bytes, target - code.address, 0xb0, 0x01, 0xc3)
     };
 }
 
